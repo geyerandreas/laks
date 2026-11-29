@@ -77,3 +77,56 @@ impl TryFrom<String> for UserName {
         Self::new(value)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_names_are_accepted() {
+        let valid_names = vec![
+            "alice",
+            "bob",
+            "charlie123",
+            "user_name_with_underscores",
+            "user-name-with-dashes",
+            "user.name.with.dots",
+        ];
+        for name in valid_names {
+            assert!(validate_user_name(name).is_ok());
+        }
+    }
+
+    #[test]
+    fn empty_and_whitespace_names_are_rejected() {
+        let invalid_names = vec!["", " ", "\n", "\t"];
+        for name in invalid_names {
+            assert_eq!(validate_user_name(name), Err(AccountNameError::Empty));
+        }
+    }
+
+    #[test]
+    fn long_names_are_rejected() {
+        let long_name = "a".repeat(MAX_NAME_LEN + 1);
+        assert_eq!(
+            validate_user_name(&long_name),
+            Err(AccountNameError::TooLong(MAX_NAME_LEN))
+        );
+    }
+
+    #[test]
+    fn control_characters_are_rejected() {
+        assert_eq!(
+            validate_user_name("ali\nce"),
+            Err(AccountNameError::ControlCharacter)
+        );
+    }
+
+    #[test]
+    fn names_with_colon_are_rejected() {
+        assert_eq!(
+            validate_user_name("user:name"),
+            Err(AccountNameError::Colon)
+        );
+    }
+}
