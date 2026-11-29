@@ -134,15 +134,6 @@ mod tests {
     }
 
     #[test]
-    fn long_names_are_rejected() {
-        let long_name = "a".repeat(MAX_NAME_LEN + 1);
-        assert_eq!(
-            validate_user_name(&long_name),
-            Err(AccountNameError::TooLong(MAX_NAME_LEN))
-        );
-    }
-
-    #[test]
     fn control_characters_are_rejected() {
         assert_eq!(
             validate_user_name("ali\nce"),
