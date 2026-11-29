@@ -2,12 +2,9 @@ use crate::error::Result;
 use laks_auth::password::hash_password;
 use laks_common::account_name::UserName;
 use laks_settings::setup::Setup;
-use serde::Deserialize;
 use sqlx::Error;
 use sqlx::SqlitePool;
 use sqlx::prelude::*;
-
-use utoipa::ToSchema;
 
 #[derive(Debug, FromRow)]
 pub struct User {

@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use laks_appstate::AppState;
-use laks_common::account_name::UserName;
+use laks_common::account_name::{BoundedString, UserName};
 use laks_db::users::User;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -38,7 +38,9 @@ impl From<User> for UserPublic {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UserCreate {
-    pub name: String,
+    #[schema(example = "Alice")]
+    pub name: UserName,
+    #[schema(example = "alice@example.com")]
     pub email: String,
     pub password: String,
     pub is_admin: bool,
