@@ -1,4 +1,4 @@
-use laks_common::account_name::UserName;
+use laks_common::user_name::UserName;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]

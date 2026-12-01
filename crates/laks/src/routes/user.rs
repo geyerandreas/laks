@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use laks_appstate::AppState;
-use laks_common::account_name::{BoundedString, UserName};
+use laks_common::user_name::UserName;
 use laks_db::users::User;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -59,7 +59,7 @@ impl From<UserCreate> for laks_db::users::UserCreate {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UserUpdate {
-    pub name: Option<String>,
+    pub name: Option<UserName>,
     pub email: Option<String>,
     pub is_admin: Option<bool>,
 }
@@ -77,7 +77,7 @@ impl From<UserUpdate> for laks_db::users::UserUpdate {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UserProfileUpdate {
-    pub name: Option<String>,
+    pub name: Option<UserName>,
     pub email: Option<String>,
 }
 

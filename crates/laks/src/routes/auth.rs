@@ -2,7 +2,7 @@ use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use cookie::time::SignedDuration;
 use laks_appstate::AppState;
 use laks_auth::{jwt::JwtService, password::verify_password};
-use laks_common::account_name::UserName;
+use laks_common::user_name::UserName;
 use serde::{Deserialize, Serialize};
 use sqlx::{SqlitePool, prelude::FromRow};
 use tower_cookies::{Cookie, Cookies};
