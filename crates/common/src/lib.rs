@@ -1,4 +1,5 @@
-pub mod account_name;
+pub mod bounded_string;
+pub mod user_name;
 
 /// Normalze name
 /// See PEP 503 and 508

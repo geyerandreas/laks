@@ -1,6 +1,6 @@
 use crate::error::Result;
 use laks_auth::password::hash_password;
-use laks_common::account_name::UserName;
+use laks_common::user_name::UserName;
 use laks_settings::setup::Setup;
 use sqlx::Error;
 use sqlx::SqlitePool;
@@ -25,7 +25,7 @@ pub struct UserCreate {
 
 #[derive(Debug)]
 pub struct UserUpdate {
-    pub name: Option<String>,
+    pub name: Option<UserName>,
     pub email: Option<String>,
     pub is_admin: Option<bool>,
 }
