@@ -6,8 +6,6 @@ use utoipa::ToSchema;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ValidationError {
-    #[error("string must not be empty")]
-    Empty,
     #[error("length must be at least {min} characters (got {actual})")]
     TooShort { min: usize, actual: usize },
     #[error("length must be at most {max} characters (got {actual})")]
@@ -27,7 +25,6 @@ impl<const MIN: usize, const MAX: usize> BoundedString<MIN, MAX> {
         }
         let s = s.as_ref();
         match s.chars().count() {
-            0 => Err(ValidationError::Empty),
             len if len < MIN => Err(ValidationError::TooShort {
                 min: MIN,
                 actual: len,
