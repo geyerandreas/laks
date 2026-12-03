@@ -1,7 +1,8 @@
 import { createFetch } from '@vueuse/core';
+import { apiBase } from '@/api';
 
 export const useApi = createFetch({
-  baseUrl: import.meta.env.VITE_API_BASE || 'http://localhost:8080',
+  baseUrl: apiBase,
   fetchOptions: {
     credentials: 'include',
   },
