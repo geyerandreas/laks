@@ -3,6 +3,10 @@ import { refreshAuthStatus } from '@/composables/useAuth';
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior() {
+    // always scroll to top on navigation
+    return { top: 0 };
+  },
   routes: [
     { path: '/', component: () => import('@/pages/OverviewPage.vue') },
     { path: '/dashboard', redirect: '/' },
