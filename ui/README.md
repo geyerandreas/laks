@@ -8,9 +8,7 @@ bun install
 bun run dev
 ```
 
-The development server uses port 3000 and connects to the API at `http://localhost:8080` by default. Set `VITE_API_BASE` before starting or building to use a different API origin. The API must allow credentialed requests from the frontend origin.
-
-Production builds are written to `dist/`. Configure the static server to serve `index.html` for client-side routes, including `/login`, `/packages`, and `/settings/users`.
+The development server uses port 3000 and proxies `/api` to the backend at `http://localhost:8080`.
 
 ```sh
 bun run lint

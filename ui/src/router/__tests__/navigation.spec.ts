@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() =>
   vi.fn<(path: string, options?: { method: string }) => Promise<object>>(),
 );
-vi.mock('@/api', () => ({ api }));
+vi.mock('@/api', () => ({ api, apiBase: '' }));
 
 import router from '../index';
 import { useAuth } from '@/composables/useAuth';

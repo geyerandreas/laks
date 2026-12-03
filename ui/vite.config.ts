@@ -14,7 +14,11 @@ export default defineConfig({
       ui: { colors: { primary: 'salmon', neutral: 'zinc' } },
     }),
   ],
-  server: { port: 3000, strictPort: true },
+  server: {
+    port: 3000,
+    strictPort: true,
+    proxy: { '/api': 'http://localhost:8080' }, // proxy to backend for local development
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
