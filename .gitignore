@@ -31,3 +31,5 @@ target
 
 # Settings file
 ./laks.toml
+
+.DS_Store
