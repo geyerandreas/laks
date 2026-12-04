@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { apiBase } from '@/api';
+
 const GITHUB = 'https://github.com/geyerandreas/laks';
-const API = 'http://localhost:8080/api/docs/';
+const API = `${apiBase}/api/docs/`;
 </script>
 
 <template>

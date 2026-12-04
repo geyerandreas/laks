@@ -1,14 +1,17 @@
 use crate::openapi::ApiDoc;
 use axum::{
     Router,
-    extract::{Path, State},
-    http::{HeaderValue, StatusCode, header},
+    extract::{Path, Request, State},
+    http::{HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
 use laks_common::normalize_name;
+use std::path::Path as FilePath;
+use tower::ServiceExt;
 use tower_cookies::CookieManagerLayer;
 use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -23,7 +26,6 @@ mod user;
 
 pub fn create_router(state: AppState) -> Router {
     let api_router: OpenApiRouter<AppState> = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        // .route("/", get(embedded_static_root_handler))
         .nest("/api/v1/health", health::create_routes())
         .nest("/api/v1/users", user::create_routes())
         .nest("/api/v1/auth", auth::create_routes())
@@ -54,9 +56,40 @@ pub fn create_router(state: AppState) -> Router {
 
     let router = router
         // Serve Swagger UI at /api/docs with OpenAPI spec at /api/openapi.json
-        .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", api));
+        .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", api))
+        .fallback(serve_ui);
 
     router.with_state(state)
+}
+
+async fn serve_ui(request: Request) -> Response {
+    serve_ui_from(request, FilePath::new("ui/dist")).await
+}
+
+async fn serve_ui_from(request: Request, directory: &FilePath) -> Response {
+    let path = request.uri().path();
+    if path == "/api"
+        || path.starts_with("/api/")
+        || (path.starts_with("/packages/") && path != "/packages/")
+        || (request.method() != Method::GET && request.method() != Method::HEAD)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let is_asset = path == "/assets"
+        || path.starts_with("/assets/")
+        || FilePath::new(path).extension().is_some();
+    let files = ServeDir::new(directory);
+    if is_asset {
+        files.oneshot(request).await
+    } else {
+        files
+            .fallback(ServeFile::new(directory.join("index.html")))
+            .oneshot(request)
+            .await
+    }
+    .unwrap_or_else(|error| match error {})
+    .into_response()
 }
 
 async fn download_package(

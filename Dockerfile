@@ -1,6 +1,16 @@
 ARG RUST_VERSION=1.98.0
 
-FROM rust:${RUST_VERSION} AS builder
+FROM oven/bun:1 AS ui-builder
+
+WORKDIR /app/ui
+
+COPY ui/package.json ui/bun.lock ./
+RUN bun install --frozen-lockfile
+
+COPY ui/ ./
+RUN bun run build
+
+FROM rust:${RUST_VERSION}-bookworm AS builder
 
 WORKDIR /app
 
@@ -15,8 +25,9 @@ FROM debian:bookworm-slim
 WORKDIR /app
 
 COPY --from=builder /app/target/release/laks /app/laks
+COPY --from=ui-builder /app/ui/dist /app/ui/dist
 
-EXPOSE 3000
+EXPOSE 8080
 
 ENTRYPOINT [ "/app/laks" ]
 
