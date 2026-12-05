@@ -179,11 +179,16 @@ impl<'de> Deserialize<'de> for EmailAddress {
 }
 
 impl EmailAddress {
+    /// Parses an email address using the provided options.
+    pub fn parse_with_options(address: &str, options: Options) -> Result<Self, Error> {
+        parse_address(address, options)
+    }
+
     /// Creates an `EmailAddress` without checking if the email is valid. Only
     /// call this method if the address is known to be valid.
     ///
     /// ```
-    /// use email_address::EmailAddress;
+    /// use laks_common::email_address::EmailAddress;
     ///
     /// let email = EmailAddress::new_unchecked("john.doe@example.com");
     ///
@@ -198,7 +203,7 @@ impl EmailAddress {
     /// the following:
     ///
     /// ```rust
-    /// use email_address::*;
+    /// use laks_common::email_address::*;
     /// use std::str::FromStr;
     ///
     /// assert_eq!(true, EmailAddress::is_valid("johnstonskj@gmail.com"));
@@ -213,7 +218,7 @@ impl EmailAddress {
     /// address.
     ///
     /// ```
-    /// use email_address::EmailAddress;
+    /// use laks_common::email_address::EmailAddress;
     /// use std::str::FromStr;
     ///
     /// assert_eq!(
@@ -498,7 +503,7 @@ pub struct Options {
     /// Sets the minimum number of domain segments that must exist to parse successfully.
     ///
     /// ```rust
-    /// use email_address::*;
+    /// use laks_common::email_address::*;
     ///
     /// assert!(
     ///     EmailAddress::parse_with_options(
@@ -520,7 +525,7 @@ pub struct Options {
     /// Specifies if domain literals are allowed. Defaults to `true`.
     ///
     /// ```rust
-    /// use email_address::*;
+    /// use laks_common::email_address::*;
     ///
     /// assert!(
     ///     EmailAddress::parse_with_options(
@@ -545,7 +550,7 @@ pub struct Options {
     /// and therefore the '<' and '>' brackets around the email part.
     ///
     /// ```rust
-    /// use email_address::*;
+    /// use laks_common::email_address::*;
     ///
     /// assert_eq!(
     ///     EmailAddress::parse_with_options(
@@ -569,7 +574,7 @@ pub struct Options {
     /// Enable this to allow local parts which exceed the RFC's value to be accepted.
     ///
     /// ```rust
-    /// use email_address::*;
+    /// use laks_common::email_address::*;
     /// let email = "reply+2a907e&3uofr1&&99cd5c22c2ca5b23655799316a8d8eb2dd83c3c487612cb9b9a00bf13f13afe2@mg1.substack.com";
     ///
     /// assert_eq!(
