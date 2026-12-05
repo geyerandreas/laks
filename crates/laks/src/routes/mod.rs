@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use laks_common::normalize_name;
+use laks_common::NormalizedName;
 use std::path::Path as FilePath;
 use tower::ServiceExt;
 use tower_cookies::CookieManagerLayer;
@@ -100,8 +100,11 @@ async fn download_package(
         return StatusCode::BAD_REQUEST.into_response();
     }
 
-    let project = normalize_name(&project);
-    let key = format!("{project}/{filename}");
+    let project = match NormalizedName::new(&project) {
+        Ok(project) => project,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let key = format!("{}/{filename}", project.as_str());
     let data = match state.storage.get(&key).await {
         Ok(data) => data,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),

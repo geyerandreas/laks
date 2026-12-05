@@ -8,7 +8,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use laks_appstate::AppState;
-use laks_common::normalize_name;
+use laks_common::NormalizedName;
 use laks_db::registry::Package;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -92,6 +92,11 @@ struct ProjectDetailsJson {
             )
         ),
         (
+            status = 400,
+            description = "Invalid request",
+            body = ProblemDetails
+        ),
+        (
             status = 404,
             description = "Project not found",
             body = ProblemDetails
@@ -108,7 +113,8 @@ async fn get_project(
     format: ResponseFormat,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, RegistryError> {
-    let normalized = normalize_name(&project);
+    let normalized = NormalizedName::new(&project)
+        .map_err(|_| RegistryError::InvalidProjectName(project.clone()))?;
 
     let package = laks_db::registry::get_package(&state.pool, &normalized).await?;
     let files = laks_db::registry::get_package_files(&state.pool, package.id).await?;
@@ -317,6 +323,9 @@ async fn upload_package(
         return Err((StatusCode::BAD_REQUEST, "Bad request".to_owned()));
     }
 
+    let normalized_name = NormalizedName::new(&name)
+        .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid package name".to_owned()))?;
+
     // Compute cryptographic SHA256 integrity hash required by client tools
 
     let mut hasher = Sha256::new();
@@ -325,7 +334,7 @@ async fn upload_package(
 
     // Write metadata to state layer, stream bytes to backend local storage folder path
     // Production note: Store package metadata & files on target block paths or S3
-    let storage_key = format!("{}/{filename}", normalize_name(&name));
+    let storage_key = format!("{}/{filename}", &normalized_name);
     state
         .storage
         .put(&storage_key, file_bytes)
