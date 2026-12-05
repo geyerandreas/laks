@@ -32,8 +32,8 @@ pub enum UserNameError {
 pub struct UserName(BoundedString<MIN_NAME_LEN, MAX_NAME_LEN>);
 
 impl UserName {
-    pub fn new(value: impl AsRef<str>) -> Result<Self, UserNameError> {
-        let bounded = BoundedString::<MIN_NAME_LEN, MAX_NAME_LEN>::new(value.as_ref().trim())?;
+    pub fn new(value: impl Into<String>) -> Result<Self, UserNameError> {
+        let bounded = BoundedString::<MIN_NAME_LEN, MAX_NAME_LEN>::new(value.into().trim())?;
         if bounded.contains(':') {
             return Err(UserNameError::ContainsColon);
         }
@@ -49,9 +49,9 @@ impl UserName {
         self.0.into_inner()
     }
 
-    pub fn from_unchecked(value: impl AsRef<str>) -> Self {
+    pub fn from_unchecked(value: impl Into<String>) -> Self {
         Self(BoundedString::<MIN_NAME_LEN, MAX_NAME_LEN>::from_unchecked(
-            value,
+            value.into(),
         ))
     }
 }
