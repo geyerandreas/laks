@@ -1,5 +1,5 @@
 use crate::error::{ProjectDatabaseError, Result};
-use laks_common::normalize_name;
+use laks_common::NormalizedName;
 use serde::Serialize;
 use sqlx::{SqlitePool, prelude::FromRow};
 
@@ -24,14 +24,13 @@ pub struct PackageFile {
 
 pub async fn get_package(
     pool: &SqlitePool,
-    package_name: &str,
+    package_name: &NormalizedName,
 ) -> Result<Package, ProjectDatabaseError> {
-    let normalized_name = normalize_name(package_name);
     sqlx::query_as::<_, Package>("SELECT * FROM Packages WHERE normalized_name = $1")
-        .bind(&normalized_name)
+        .bind(&package_name)
         .fetch_one(pool)
         .await
-        .map_err(|_| ProjectDatabaseError::ProjectNotFound(normalized_name))
+        .map_err(|_| ProjectDatabaseError::ProjectNotFound(package_name.as_str().to_string()))
 }
 
 pub async fn get_package_files(
@@ -56,6 +55,7 @@ pub async fn add_package(
     pool: &SqlitePool,
     package_name: &str,
 ) -> Result<Package, ProjectDatabaseError> {
+    let normalized_name = NormalizedName::new(package_name)?;
     let result = sqlx::query_as(
         "INSERT INTO Packages (name, normalized_name)
         VALUES ($1, $2)
@@ -63,7 +63,7 @@ pub async fn add_package(
         RETURNING *",
     )
     .bind(package_name)
-    .bind(normalize_name(package_name))
+    .bind(normalized_name.as_str())
     .fetch_one(pool)
     .await?;
     Ok(result)
