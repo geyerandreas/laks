@@ -2,6 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use laks_appstate::AppState;
+use laks_common::email_address::EmailAddress;
 use laks_common::user_name::UserName;
 use laks_db::users::User;
 use serde::{Deserialize, Serialize};
@@ -23,7 +24,7 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
 
 #[derive(Serialize, ToSchema)]
 struct UserPublic {
-    email: String,
+    email: EmailAddress,
     name: String,
 }
 
@@ -41,7 +42,7 @@ pub struct UserCreate {
     #[schema(example = "Alice")]
     pub name: UserName,
     #[schema(example = "alice@example.com")]
-    pub email: String,
+    pub email: EmailAddress,
     pub password: String,
     pub is_admin: bool,
 }
@@ -60,7 +61,7 @@ impl From<UserCreate> for laks_db::users::UserCreate {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UserUpdate {
     pub name: Option<UserName>,
-    pub email: Option<String>,
+    pub email: Option<EmailAddress>,
     pub is_admin: Option<bool>,
 }
 
@@ -78,7 +79,7 @@ impl From<UserUpdate> for laks_db::users::UserUpdate {
 #[serde(deny_unknown_fields)]
 pub struct UserProfileUpdate {
     pub name: Option<UserName>,
-    pub email: Option<String>,
+    pub email: Option<EmailAddress>,
 }
 
 impl From<UserProfileUpdate> for laks_db::users::UserUpdate {
