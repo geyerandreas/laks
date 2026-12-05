@@ -2,7 +2,7 @@ use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use cookie::time::SignedDuration;
 use laks_appstate::AppState;
 use laks_auth::{jwt::JwtService, password::verify_password};
-use laks_common::user_name::UserName;
+use laks_common::{email_address::EmailAddress, user_name::UserName};
 use serde::{Deserialize, Serialize};
 use sqlx::{SqlitePool, prelude::FromRow};
 use tower_cookies::{Cookie, Cookies};
@@ -48,7 +48,7 @@ pub struct Register {
 
 #[derive(Debug, Serialize, ToSchema)]
 struct RegisterResponse {
-    pub email: String,
+    pub email: EmailAddress,
     pub name: String,
 }
 
@@ -164,7 +164,7 @@ async fn register(
         &laks_db::users::UserCreate {
             is_admin: false,
             name: UserName::new(payload.name).expect("a valid payload with proper username"), // FIXME: get rid of .expect()
-            email: payload.email,
+            email: EmailAddress::new_unchecked(payload.email), // FIXME: get rid of unchecked usage
             password: payload.password,
         },
     )
