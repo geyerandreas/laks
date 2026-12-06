@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/laks"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "We don't have a map, but we have momentum. Let's see where this road goes."
 readme = "README.md"
@@ -41,8 +41,8 @@ tempfile = { version = "3.27.0" }
 thiserror = { version = "2.0.20" }
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "signal"] }
 toml = { version = "1.1.5" }
-tower-cookies = { version = "0.11.0" }
 tower = { version = "0.5.3", features = ["util"] }
+tower-cookies = { version = "0.11.0" }
 tower-http = { version = "0.7.1", features = ["cors", "fs", "trace"] }
 tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }

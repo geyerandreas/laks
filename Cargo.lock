@@ -1429,7 +1429,7 @@ dependencies = [
 
 [[package]]
 name = "laks"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum 0.8.9",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "laks-appstate"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum 0.8.9",
  "laks-auth",
@@ -1470,7 +1470,7 @@ dependencies = [
 
 [[package]]
 name = "laks-auth"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "chrono",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "laks-common"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1495,7 +1495,7 @@ dependencies = [
 
 [[package]]
 name = "laks-db"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum 0.8.9",
  "laks-auth",
@@ -1509,7 +1509,7 @@ dependencies = [
 
 [[package]]
 name = "laks-settings"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -1527,7 +1527,7 @@ dependencies = [
 
 [[package]]
 name = "laks-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytes",
  "flate2",
