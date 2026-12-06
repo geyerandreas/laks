@@ -4,6 +4,7 @@
     "scripts": {
         "dev": "nuxt dev",
         "build": "nuxt build",
+        "generate": "nuxt generate",
         "lint": "eslint .",
         "format": "oxfmt .",
         "format:check": "oxfmt --check ."

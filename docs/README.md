@@ -24,9 +24,11 @@ homepage is `content/index.md`.
 ```sh
 cd docs
 bun run build
+bun run generate
 ```
 
-The production output is written to `.output/`.
+The server build is written to `.output/`; the static site generated for
+GitHub Pages is written to `.output/public/`.
 
 ## Code quality
 
