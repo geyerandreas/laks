@@ -1,7 +1,7 @@
 use flate2::read::GzDecoder;
 use std::{
     fmt::{self},
-    io::{BufReader, Read},
+    io::{BufReader, Cursor, Read, Seek},
     path::Path,
     str::FromStr,
 };
@@ -65,7 +65,7 @@ impl Distribution {
         Ok(if let Ok(sdist_type) = ext.parse() {
             Self {
                 dist_type: DistributionType::SDist,
-                metadata: Self::parse_sdist(path, sdist_type)?,
+                metadata: Self::parse_sdist_file(path, sdist_type)?,
                 python_version: "source".to_string(),
             }
         } else {
@@ -84,7 +84,7 @@ impl Distribution {
                     };
                     Self {
                         dist_type: DistributionType::Egg,
-                        metadata: Self::parse_egg(path)?,
+                        metadata: Self::parse_zip_file(path, "EGG-INFO/PKG-INFO")?,
                         python_version: python_version.to_string(),
                     }
                 }
@@ -102,7 +102,64 @@ impl Distribution {
                     };
                     Self {
                         dist_type: DistributionType::Wheel,
-                        metadata: Self::parse_wheel(path)?,
+                        metadata: Self::parse_zip_file(path, ".dist-info/METADATA")?,
+                        python_version: python_version.to_string(),
+                    }
+                }
+                _ => return Err(Error::UnknownDistributionType),
+            }
+        })
+    }
+
+    /// Parse a distribution from bytes using its filename to identify the format.
+    pub fn from_bytes(path: impl AsRef<Path>, content: &[u8]) -> Result<Self, Error> {
+        let path = path.as_ref();
+        let ext = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .ok_or(Error::UnknownDistributionType)?;
+
+        Ok(if let Ok(sdist_type) = ext.parse() {
+            Self {
+                dist_type: DistributionType::SDist,
+                metadata: Self::parse_sdist(content, sdist_type)?,
+                python_version: "source".to_string(),
+            }
+        } else {
+            match ext {
+                "egg" => {
+                    let parts: Vec<&str> = path
+                        .file_stem()
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .split("-")
+                        .collect();
+                    let python_version = match parts.as_slice() {
+                        [_name, _version, py_ver] => py_ver,
+                        _ => "any",
+                    };
+                    Self {
+                        dist_type: DistributionType::Egg,
+                        metadata: Self::parse_egg(content)?,
+                        python_version: python_version.to_string(),
+                    }
+                }
+                "whl" => {
+                    let parts: Vec<&str> = path
+                        .file_stem()
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .split('-')
+                        .collect();
+                    let python_version = match parts.as_slice() {
+                        [_name, _version, py_ver, _abi_tag, _plat_tag] => py_ver,
+                        _ => "any",
+                    };
+                    Self {
+                        dist_type: DistributionType::Wheel,
+                        metadata: Self::parse_wheel(content)?,
                         python_version: python_version.to_string(),
                     }
                 }
@@ -128,12 +185,19 @@ impl Distribution {
         &self.python_version
     }
 
-    fn parse_sdist(path: &Path, sdist_type: SDistType) -> Result<Metadata, Error> {
+    fn parse_sdist_file(path: &Path, sdist_type: SDistType) -> Result<Metadata, Error> {
         match sdist_type {
-            SDistType::Zip => Self::parse_zip(path, "PKG-INFO"),
+            SDistType::Zip => Self::parse_zip_file(path, "PKG-INFO"),
             SDistType::GzTar => {
                 Self::parse_tar(GzDecoder::new(BufReader::new(fs_err::File::open(path)?)))
             }
+        }
+    }
+
+    fn parse_sdist(content: &[u8], sdist_type: SDistType) -> Result<Metadata, Error> {
+        match sdist_type {
+            SDistType::Zip => Self::parse_zip(Cursor::new(content), "PKG-INFO"),
+            SDistType::GzTar => Self::parse_tar(GzDecoder::new(Cursor::new(content))),
         }
     }
 
@@ -160,16 +224,22 @@ impl Distribution {
         }
     }
 
-    fn parse_egg(path: &Path) -> Result<Metadata, Error> {
-        Self::parse_zip(path, "EGG-INFO/PKG-INFO")
+    fn parse_egg(content: &[u8]) -> Result<Metadata, Error> {
+        Self::parse_zip(Cursor::new(content), "EGG-INFO/PKG-INFO")
     }
 
-    fn parse_wheel(path: &Path) -> Result<Metadata, Error> {
-        Self::parse_zip(path, ".dist-info/METADATA")
+    fn parse_wheel(content: &[u8]) -> Result<Metadata, Error> {
+        Self::parse_zip(Cursor::new(content), ".dist-info/METADATA")
     }
 
-    fn parse_zip(path: &Path, metadata_file_suffix: &str) -> Result<Metadata, Error> {
-        let reader = BufReader::new(fs_err::File::open(path)?);
+    fn parse_zip_file(path: &Path, metadata_file_suffix: &str) -> Result<Metadata, Error> {
+        Self::parse_zip(
+            BufReader::new(fs_err::File::open(path)?),
+            metadata_file_suffix,
+        )
+    }
+
+    fn parse_zip<R: Read + Seek>(reader: R, metadata_file_suffix: &str) -> Result<Metadata, Error> {
         let mut archive = ZipArchive::new(reader)?;
         let file_names = archive.file_names().collect::<Result<Vec<_>, _>>()?;
         let metadata_files: Vec<_> = file_names

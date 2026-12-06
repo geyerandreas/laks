@@ -11,6 +11,15 @@ pub struct Package {
     pub name: String,
     pub version: String,
     pub requires_python: String,
+    pub platforms: Vec<String>,
+    pub summary: String,
+    pub description: String,
+    pub keywords: String,
+    pub home_page: String,
+    pub download_url: String,
+    pub author: String,
+    pub author_email: String,
+    pub license: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,9 +60,26 @@ pub fn generate_wheel(package: &Package) -> zip::result::ZipResult<Vec<u8>> {
     )?;
 
     // METADATA
+    let platforms = package
+        .platforms
+        .iter()
+        .map(|platform| format!("Platform: {platform}\n"))
+        .collect::<String>();
     let metadata = format!(
-        "Metadata-Version: 2.1\nName: {}\nVersion: {}\nRequires-Python: >={}\n",
-        package.name, package.version, package.requires_python
+        "Metadata-Version: 2.1\nName: {}\nVersion: {}\nRequires-Python: >={}\n\
+         {platforms}Summary: {}\nDescription: {}\nKeywords: {}\nHome-page: {}\n\
+         Download-URL: {}\nAuthor: {}\nAuthor-email: {}\nLicense: {}\n",
+        package.name,
+        package.version,
+        package.requires_python,
+        package.summary,
+        package.description,
+        package.keywords,
+        package.home_page,
+        package.download_url,
+        package.author,
+        package.author_email,
+        package.license
     );
     add_file(&format!("{}/METADATA", dist_info), metadata.as_bytes())?;
 
@@ -126,12 +152,78 @@ pub fn generate_fake_wheels(
 
         let requires_python = format!("3.{}", rand::random_range(10..=15));
         let version_count = rand::random_range(1..=5);
+        let platform = seed_value(&["Linux", "Windows", "macOS", "POSIX", "Any"], index);
+        let summary = seed_value(
+            &[
+                "A lightweight utility",
+                "Tools for data processing",
+                "A collection of developer helpers",
+                "Reusable application components",
+                "An example package for testing",
+            ],
+            index,
+        );
+        let description = seed_value(
+            &[
+                "Provides common utilities for generated projects.",
+                "Includes sample data-processing functionality.",
+                "Offers reusable tools for development workflows.",
+                "Contains components for application integration.",
+                "Demonstrates package metadata in a test registry.",
+            ],
+            index,
+        );
+        let keywords = seed_value(
+            &[
+                "utilities, tooling, generated",
+                "data, processing, sample",
+                "development, helpers, tools",
+                "components, application, reusable",
+                "testing, registry, example",
+            ],
+            index,
+        );
+        let author = seed_value(
+            &[
+                "Alex Rivera",
+                "Morgan Chen",
+                "Sam Taylor",
+                "Jordan Lee",
+                "Casey Patel",
+            ],
+            index,
+        );
+        let license = seed_value(
+            &[
+                "MIT",
+                "Apache-2.0",
+                "BSD-3-Clause",
+                "GPL-3.0-or-later",
+                "ISC",
+            ],
+            index,
+        );
+        let home_page = format!("https://example.invalid/projects/{name}");
+        let download_url = format!("https://downloads.example.invalid/{name}");
+        let author_email = format!(
+            "{}@example.invalid",
+            author.to_lowercase().replace(' ', ".")
+        );
 
         for version in 1..=version_count {
             let package = Package {
                 name: name.clone(),
                 version: format!("0.{version}.0"),
                 requires_python: requires_python.clone(),
+                platforms: vec![platform.to_owned()],
+                summary: format!("{summary}: {name}"),
+                description: format!("{description} Project: {name}."),
+                keywords: keywords.to_owned(),
+                home_page: home_page.clone(),
+                download_url: format!("{download_url}/{}", version),
+                author: author.to_owned(),
+                author_email: author_email.clone(),
+                license: license.to_owned(),
             };
             wheels.push(generate_wheel_file(output_dir.as_ref(), package)?);
         }
@@ -140,10 +232,31 @@ pub fn generate_fake_wheels(
     Ok(wheels)
 }
 
+fn seed_value(values: &[&'static str], index: usize) -> &'static str {
+    values
+        .iter()
+        .cycle()
+        .nth(index % values.len())
+        .copied()
+        .unwrap_or("Generated package")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
     use tempfile::tempdir;
+    use zip::ZipArchive;
+
+    fn read_wheel_metadata(wheel: &GeneratedWheel) -> String {
+        let content = std::fs::read(&wheel.path).unwrap();
+        let mut archive = ZipArchive::new(Cursor::new(content)).unwrap();
+        let metadata_path = format!("{}-{}.dist-info/METADATA", wheel.name, wheel.version);
+        let mut metadata_file = archive.by_name(&metadata_path).unwrap();
+        let mut metadata = String::new();
+        metadata_file.read_to_string(&mut metadata).unwrap();
+        metadata
+    }
 
     #[test]
     fn test_generating_basic_wheel() {
@@ -151,6 +264,15 @@ mod tests {
             name: "lorem".to_owned(),
             version: "0.1.0".to_owned(),
             requires_python: "3.10".to_owned(),
+            platforms: vec!["Linux".to_owned()],
+            summary: "A sample package".to_owned(),
+            description: "A sample package description".to_owned(),
+            keywords: "sample, package".to_owned(),
+            home_page: "https://example.invalid/lorem".to_owned(),
+            download_url: "https://example.invalid/lorem/download".to_owned(),
+            author: "Example Author".to_owned(),
+            author_email: "author@example.invalid".to_owned(),
+            license: "MIT".to_owned(),
         });
         assert!(result.unwrap().len() > 0);
     }
@@ -161,6 +283,7 @@ mod tests {
         let wheels = generate_fake_wheels(directory.path(), 10).unwrap();
 
         let mut projects = std::collections::HashMap::new();
+        let mut metadata_values = std::collections::HashMap::<&str, HashSet<String>>::new();
         for wheel in &wheels {
             assert!(wheel.path.is_file());
             assert!(wheel.file_path.ends_with(".whl"));
@@ -172,6 +295,29 @@ mod tests {
                 .or_insert_with(|| (wheel.requires_python.clone(), Vec::new()));
             assert_eq!(project_versions.0, wheel.requires_python);
             project_versions.1.push(wheel.version.as_str());
+
+            let metadata = read_wheel_metadata(wheel);
+            for field in [
+                "Platform",
+                "Summary",
+                "Description",
+                "Keywords",
+                "Home-page",
+                "Download-URL",
+                "Author",
+                "Author-email",
+                "License",
+            ] {
+                if let Some(value) = metadata
+                    .lines()
+                    .find_map(|line| line.strip_prefix(&format!("{field}: ")))
+                {
+                    metadata_values
+                        .entry(field)
+                        .or_default()
+                        .insert(value.to_owned());
+                }
+            }
         }
 
         assert_eq!(projects.len(), 10);
@@ -188,6 +334,25 @@ mod tests {
                     .and_then(|minor| minor.parse::<u8>().ok());
                 minor.is_some_and(|minor| (1..=5).contains(&minor))
             }));
+        }
+
+        for field in [
+            "Platform",
+            "Summary",
+            "Description",
+            "Keywords",
+            "Home-page",
+            "Download-URL",
+            "Author",
+            "Author-email",
+            "License",
+        ] {
+            assert!(
+                metadata_values
+                    .get(field)
+                    .is_some_and(|values| values.len() > 1),
+                "expected multiple seeded values for {field}"
+            );
         }
     }
 }

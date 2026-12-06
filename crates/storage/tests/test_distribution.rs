@@ -13,6 +13,44 @@ fn test_parse_wheel() {
 }
 
 #[test]
+fn test_parse_distributions_from_bytes() {
+    let distributions: [(&str, &[u8], DistributionType, &str); 4] = [
+        (
+            "build-0.4.0-py2.py3-none-any.whl",
+            include_bytes!("fixtures/build-0.4.0-py2.py3-none-any.whl"),
+            DistributionType::Wheel,
+            "py2.py3",
+        ),
+        (
+            "build-0.4.0-py3.9.egg",
+            include_bytes!("fixtures/build-0.4.0-py3.9.egg"),
+            DistributionType::Egg,
+            "py3.9",
+        ),
+        (
+            "build-0.4.0.zip",
+            include_bytes!("fixtures/build-0.4.0.zip"),
+            DistributionType::SDist,
+            "source",
+        ),
+        (
+            "build-0.4.0.tar.gz",
+            include_bytes!("fixtures/build-0.4.0.tar.gz"),
+            DistributionType::SDist,
+            "source",
+        ),
+    ];
+
+    for (filename, content, expected_type, expected_python_version) in distributions {
+        let dist = Distribution::from_bytes(filename, content).unwrap();
+
+        assert_eq!(dist.r#type(), expected_type);
+        assert_eq!(dist.metadata().name, "build");
+        assert_eq!(dist.python_version(), expected_python_version);
+    }
+}
+
+#[test]
 fn test_parse_wheel_with_vendored_pkgs() {
     let dist = Distribution::new("tests/fixtures/py-1.11.0-py2.py3-none-any.whl").unwrap();
     assert_eq!(dist.r#type(), DistributionType::Wheel);

@@ -10,6 +10,10 @@ use axum::{
 use laks_appstate::AppState;
 use laks_common::NormalizedName;
 use laks_db::registry::Package;
+use laks_storage::{
+    file::FileStorage,
+    pkginfo::{Distribution, Metadata},
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -17,7 +21,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    registry::ResponseFormat,
+    registry::{LAKS_JSON_MIME, ResponseFormat, SIMPLE_JSON_MIME},
     routes::error::{ProblemDetails, RegistryError},
 };
 
@@ -28,19 +32,19 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_projects, upload_package))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub struct ProjectListJson {
     pub meta: VersionMeta,
     pub projects: Vec<ProjectItem>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub struct VersionMeta {
     #[serde(rename = "_version")]
     pub version: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub struct ProjectItem {
     pub name: String,
 }
@@ -78,6 +82,19 @@ struct ProjectDetailsJson {
     files: Vec<PackageFileJson>,
 }
 
+#[derive(serde::Serialize, ToSchema)]
+struct ProjectDetailsLaksJson {
+    project_name: String,
+    files: Vec<ProjectDetailsLaksFileJson>,
+}
+
+#[derive(serde::Serialize, ToSchema)]
+struct ProjectDetailsLaksFileJson {
+    filename: String,
+    #[schema(value_type = Object)]
+    metadata: Metadata,
+}
+
 #[utoipa::path(
     get,
     path = "/simple/{project}/",
@@ -88,7 +105,8 @@ struct ProjectDetailsJson {
             description = "HTML or JSON Index of the Packages",
             content(
                 (String = "text/html"),
-                (ProjectDetailsJson = "application/vnd.pypi.simple.v1+json"),
+                (ProjectDetailsJson = SIMPLE_JSON_MIME),
+                (ProjectDetailsLaksJson = LAKS_JSON_MIME),
             )
         ),
         (
@@ -122,6 +140,9 @@ async fn get_project(
     match format {
         ResponseFormat::Html => Ok(project_html_response(&normalized, files)),
         ResponseFormat::Json => Ok(project_simple_json_response(&normalized, files)),
+        ResponseFormat::LaksJson => {
+            Ok(project_laks_json_response(&normalized, &state.storage, files).await?)
+        }
     }
 }
 
@@ -178,10 +199,42 @@ fn project_simple_json_response(
     };
     (
         StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/vnd.pypi.simple.v1+json")],
+        [(header::CONTENT_TYPE, SIMPLE_JSON_MIME)],
         Json(response_json),
     )
         .into_response()
+}
+
+async fn project_laks_json_response(
+    normalized: &str,
+    storage: &FileStorage,
+    package_files: Vec<laks_db::registry::PackageFile>,
+) -> Result<Response, RegistryError> {
+    let mut files = Vec::with_capacity(package_files.len());
+    for package_file in package_files {
+        let content = storage
+            .get(&package_file.file_path)
+            .await
+            .map_err(|error| RegistryError::Internal(anyhow::Error::new(error)))?;
+        let distribution = Distribution::from_bytes(&package_file.filename, &content)
+            .map_err(|error| RegistryError::Internal(anyhow::Error::new(error)))?;
+        files.push(ProjectDetailsLaksFileJson {
+            filename: package_file.filename,
+            metadata: distribution.metadata().clone(),
+        });
+    }
+
+    let response_json = ProjectDetailsLaksJson {
+        project_name: normalized.to_owned(),
+        files,
+    };
+
+    Ok((
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, LAKS_JSON_MIME)],
+        Json(response_json),
+    )
+        .into_response())
 }
 
 /// List all projects
@@ -190,8 +243,19 @@ fn project_simple_json_response(
     path = "/simple/",
     tag = "registry",
     responses(
-        (status = 200, description = "List of all projects"),
-        (status = 500, description = "Internal server error"),
+        (
+            status = 200,
+            description = "List of all projects",
+            content(
+                (String = "text/html"),
+                (ProjectListJson = LAKS_JSON_MIME),
+                (ProjectListJson = SIMPLE_JSON_MIME),
+            )
+        ),
+        (
+            status = 500,
+            description = "Internal server error"
+        ),
     ),
 )]
 async fn list_projects(
@@ -213,10 +277,7 @@ async fn list_projects(
                     .collect(),
             };
             let mut headers = HeaderMap::new();
-            headers.insert(
-                CONTENT_TYPE,
-                "application/vnd.pypi.simple.v1+json".parse().unwrap(),
-            );
+            headers.insert(CONTENT_TYPE, SIMPLE_JSON_MIME.parse().unwrap());
             Ok((StatusCode::OK, headers, Json(body)).into_response())
         }
         ResponseFormat::Html => {
@@ -236,6 +297,20 @@ async fn list_projects(
                 Html(html),
             )
                 .into_response())
+        }
+        ResponseFormat::LaksJson => {
+            let body = ProjectListJson {
+                meta: VersionMeta {
+                    version: "1.0".to_owned(),
+                },
+                projects: projects
+                    .into_iter()
+                    .map(|name| ProjectItem { name })
+                    .collect(),
+            };
+            let mut headers = HeaderMap::new();
+            headers.insert(CONTENT_TYPE, LAKS_JSON_MIME.parse().unwrap());
+            Ok((StatusCode::OK, headers, Json(body)).into_response())
         }
     }
 }
