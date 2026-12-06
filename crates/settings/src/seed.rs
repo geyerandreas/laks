@@ -1,10 +1,14 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use flate2::{Compression, write::GzEncoder};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
+use tar::{Builder as TarBuilder, Header as TarHeader};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
+
+const PACKAGE_SOURCE: &[u8] = b"def hello():\n    return 'Hello from Rust-generated wheel!'\n";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
@@ -24,6 +28,18 @@ pub struct Package {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedWheel {
+    pub name: String,
+    pub filename: String,
+    pub version: String,
+    pub requires_python: String,
+    pub sha256_hash: String,
+    pub file_path: String,
+    pub path: PathBuf,
+    pub source_dist: GeneratedSourceDist,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedSourceDist {
     pub name: String,
     pub filename: String,
     pub version: String,
@@ -54,33 +70,11 @@ pub fn generate_wheel(package: &Package) -> zip::result::ZipResult<Vec<u8>> {
     };
 
     // Package source code
-    add_file(
-        &format!("{}/__init__.py", package.name),
-        b"def hello():\n    return 'Hello from Rust-generated wheel!'\n",
-    )?;
+    let module_name = package.name.replace('-', "_");
+    add_file(&format!("{module_name}/__init__.py"), PACKAGE_SOURCE)?;
 
     // METADATA
-    let platforms = package
-        .platforms
-        .iter()
-        .map(|platform| format!("Platform: {platform}\n"))
-        .collect::<String>();
-    let metadata = format!(
-        "Metadata-Version: 2.1\nName: {}\nVersion: {}\nRequires-Python: >={}\n\
-         {platforms}Summary: {}\nDescription: {}\nKeywords: {}\nHome-page: {}\n\
-         Download-URL: {}\nAuthor: {}\nAuthor-email: {}\nLicense: {}\n",
-        package.name,
-        package.version,
-        package.requires_python,
-        package.summary,
-        package.description,
-        package.keywords,
-        package.home_page,
-        package.download_url,
-        package.author,
-        package.author_email,
-        package.license
-    );
+    let metadata = package_metadata(package);
     add_file(&format!("{}/METADATA", dist_info), metadata.as_bytes())?;
 
     // WHEEL specification
@@ -99,20 +93,40 @@ pub fn generate_wheel(package: &Package) -> zip::result::ZipResult<Vec<u8>> {
     Ok(buffer.into_inner())
 }
 
+fn package_metadata(package: &Package) -> String {
+    let platforms = package
+        .platforms
+        .iter()
+        .map(|platform| format!("Platform: {platform}\n"))
+        .collect::<String>();
+    format!(
+        "Metadata-Version: 2.1\nName: {}\nVersion: {}\nRequires-Python: >={}\n\
+         {platforms}Summary: {}\nDescription: {}\nKeywords: {}\nHome-page: {}\n\
+         Download-URL: {}\nAuthor: {}\nAuthor-email: {}\nLicense: {}\n",
+        package.name,
+        package.version,
+        package.requires_python,
+        package.summary,
+        package.description,
+        package.keywords,
+        package.home_page,
+        package.download_url,
+        package.author,
+        package.author_email,
+        package.license
+    )
+}
+
 pub fn generate_wheel_file(
     output_dir: impl AsRef<Path>,
     package: Package,
 ) -> std::io::Result<GeneratedWheel> {
+    let source_dist = generate_source_dist_file(output_dir.as_ref(), &package)?;
     let wheel_bytes =
         generate_wheel(&package).map_err(|error| std::io::Error::other(error.to_string()))?;
     let wheel_name = package.name.replace('-', "_");
     let filename = format!("{}-{}-py3-none-any.whl", wheel_name, package.version);
-    let normalized_name = package
-        .name
-        .chars()
-        .map(|character| character.to_ascii_lowercase())
-        .collect::<String>()
-        .replace('_', "-");
+    let normalized_name = normalize_package_name(&package.name);
     let file_path = format!("{normalized_name}/{filename}");
     let path = output_dir.as_ref().join(&file_path);
 
@@ -130,7 +144,69 @@ pub fn generate_wheel_file(
         sha256_hash,
         file_path,
         path,
+        source_dist,
     })
+}
+
+fn generate_source_dist_file(
+    output_dir: impl AsRef<Path>,
+    package: &Package,
+) -> std::io::Result<GeneratedSourceDist> {
+    let source_name = normalize_package_name(&package.name);
+    let source_root = format!("{source_name}-{}", package.version);
+    let metadata = package_metadata(package);
+    let module_name = package.name.replace('-', "_");
+    let encoder = GzEncoder::new(Vec::new(), Compression::default());
+    let mut archive = TarBuilder::new(encoder);
+
+    append_tar_file(
+        &mut archive,
+        &format!("{source_root}/PKG-INFO"),
+        metadata.as_bytes(),
+    )?;
+    append_tar_file(
+        &mut archive,
+        &format!("{source_root}/{module_name}/__init__.py"),
+        PACKAGE_SOURCE,
+    )?;
+
+    let source_bytes = archive.into_inner()?.finish()?;
+    let filename = format!("{source_name}-{}.tar.gz", package.version);
+    let file_path = format!("{source_name}/{filename}");
+    let path = output_dir.as_ref().join(&file_path);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, &source_bytes)?;
+
+    Ok(GeneratedSourceDist {
+        name: package.name.clone(),
+        filename,
+        version: package.version.clone(),
+        requires_python: package.requires_python.clone(),
+        sha256_hash: hex::encode(Sha256::digest(source_bytes)),
+        file_path,
+        path,
+    })
+}
+
+fn append_tar_file<W: Write>(
+    archive: &mut TarBuilder<W>,
+    path: &str,
+    content: &[u8],
+) -> std::io::Result<()> {
+    let mut header = TarHeader::new_gnu();
+    header.set_size(u64::try_from(content.len()).map_err(std::io::Error::other)?);
+    header.set_mode(0o644);
+    header.set_cksum();
+    archive.append_data(&mut header, path, content)
+}
+
+fn normalize_package_name(name: &str) -> String {
+    name.chars()
+        .map(|character| character.to_ascii_lowercase())
+        .collect::<String>()
+        .replace('_', "-")
 }
 
 pub fn generate_fake_wheels(
@@ -244,6 +320,7 @@ fn seed_value(values: &[&'static str], index: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use flate2::read::GzDecoder;
     use std::io::Read;
     use tempfile::tempdir;
     use zip::ZipArchive;
@@ -256,6 +333,25 @@ mod tests {
         let mut metadata = String::new();
         metadata_file.read_to_string(&mut metadata).unwrap();
         metadata
+    }
+
+    fn read_source_dist(source_dist: &GeneratedSourceDist) -> (String, String) {
+        let file = std::fs::File::open(&source_dist.path).unwrap();
+        let mut archive = tar::Archive::new(GzDecoder::new(file));
+        let mut metadata = String::new();
+        let mut source = String::new();
+
+        for entry in archive.entries().unwrap() {
+            let mut entry = entry.unwrap();
+            let path = entry.path().unwrap().into_owned();
+            if path.ends_with("PKG-INFO") {
+                entry.read_to_string(&mut metadata).unwrap();
+            } else if path.ends_with("__init__.py") {
+                entry.read_to_string(&mut source).unwrap();
+            }
+        }
+
+        (metadata, source)
     }
 
     #[test]
@@ -297,6 +393,16 @@ mod tests {
             project_versions.1.push(wheel.version.as_str());
 
             let metadata = read_wheel_metadata(wheel);
+            let source_dist = &wheel.source_dist;
+            assert!(source_dist.path.is_file());
+            assert!(source_dist.filename.ends_with(".tar.gz"));
+            assert!(source_dist.file_path.ends_with(".tar.gz"));
+            assert_eq!(source_dist.name, wheel.name);
+            assert_eq!(source_dist.version, wheel.version);
+            let (source_metadata, source_code) = read_source_dist(source_dist);
+            assert_eq!(source_metadata, metadata);
+            assert_eq!(source_code.as_bytes(), PACKAGE_SOURCE);
+
             for field in [
                 "Platform",
                 "Summary",

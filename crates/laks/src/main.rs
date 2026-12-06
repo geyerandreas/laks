@@ -93,6 +93,25 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
             eprintln!("Error seeding package file {}: {error}", wheel.filename);
             std::process::exit(1);
         });
+
+        let source_dist = &wheel.source_dist;
+        laks_db::registry::add_package_file(
+            &pool,
+            package.id,
+            &source_dist.filename,
+            &source_dist.version,
+            Some(&source_dist.requires_python),
+            &source_dist.sha256_hash,
+            &source_dist.file_path,
+        )
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!(
+                "Error seeding package file {}: {error}",
+                source_dist.filename
+            );
+            std::process::exit(1);
+        });
     }
 
     println!(
