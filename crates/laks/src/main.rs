@@ -54,13 +54,10 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
             std::process::exit(1);
         });
 
-    sqlx::migrate!("../db/migrations")
-        .run(&pool)
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!("Error running database migrations: {error}");
-            std::process::exit(1);
-        });
+    laks_db::migrate(&pool).await.unwrap_or_else(|error| {
+        eprintln!("Error running database migrations: {error}");
+        std::process::exit(1);
+    });
 
     let wheels = laks_settings::seed::generate_fake_wheels(
         &resolved.settings.registry.data_directory,
@@ -164,8 +161,7 @@ async fn run_server(settings: ResolvedSettings) {
         .await
         .expect("successful database connect");
 
-    sqlx::migrate!("../db/migrations")
-        .run(&pool)
+    laks_db::migrate(&pool)
         .await
         .expect("successful database migration");
 
