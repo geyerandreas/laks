@@ -1,7 +1,7 @@
 export default defineAppConfig({
   header: {
     logo: {
-      favicon: "/favicon.svg",
+      favicon: `${process.env.NUXT_APP_BASE_URL ?? "/"}favicon.svg`,
     },
   },
   ui: {
