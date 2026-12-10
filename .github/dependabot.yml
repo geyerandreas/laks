@@ -29,7 +29,14 @@ updates:
       default-days: 7
 
   - package-ecosystem: "bun"
-    directory: "/"
+    directory: "/ui"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+
+  - package-ecosystem: "bun"
+    directory: "/docs"
     schedule:
       interval: "weekly"
     cooldown:
