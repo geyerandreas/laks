@@ -51,7 +51,6 @@ utoipa-axum = { version = "0.3.0" }
 utoipa-swagger-ui = { version = "10.0.1", features = ["axum"] }
 uuid = { version = "1.26.0", features = ["v4"] }
 zip = { version = "9.6.0", default-features = false, features = ["deflate"] }
-zod-rs = { version = "1.1.1", features = ["axum"] }
 
 laks-appstate = { path = "./crates/appstate/", version = "0.1.0" }
 laks-auth = { path = "./crates/auth", version = "0.1.0" }
