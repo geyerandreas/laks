@@ -29,6 +29,7 @@ jsonwebtoken = { version = "11.0.0", features = ["rust_crypto"] }
 mailparse = { version = "0.19.0" }
 object_store = { version = "0.14.1" }
 petname = { version = "3.2.0" }
+pep440_rs = { version = "0.7.3" }
 rand = { version = "0.10.4" }
 regex = { version = "1.13.1" }
 rfc2047-decoder = { version = "1.1.2" }
