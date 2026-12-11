@@ -12,7 +12,7 @@
         "format:check": "oxfmt --check ."
     },
     "dependencies": {
-        "@iconify-json/lucide": "^1.2.134",
+        "@iconify-json/lucide": "^1.2.164",
         "@nuxt/ui": "^4.11.1",
         "@vueuse/core": "^15.1.0",
         "ofetch": "^1.5.1",
