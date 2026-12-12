@@ -32,9 +32,6 @@ async fn main() {
 
     match cli {
         CliResult::RunServer(resolved) => run_server(resolved).await,
-        CliResult::ShowHelp => {
-            // Help is already printed by parse_cli()
-        }
         CliResult::InitConfig { output } => {
             init_config(&output);
         }
