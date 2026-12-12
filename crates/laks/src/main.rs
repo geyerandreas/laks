@@ -4,14 +4,12 @@ use laks_db::users::{User, UserCreate, create};
 use laks_settings::{
     cli::{CliResult, ResolvedSettings, parse_cli},
     log::{Log, LogFormat},
-    settings::Settings,
     setup::Setup,
 };
 use laks_storage::file::FileStorage;
 use sqlx::SqlitePool;
 use std::{
     net::SocketAddr,
-    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -32,10 +30,8 @@ async fn main() {
 
     match cli {
         CliResult::RunServer(resolved) => run_server(resolved).await,
-        CliResult::InitConfig { output } => {
-            init_config(&output);
-        }
-        CliResult::ShowConfig(resolved) => show_config(resolved),
+        CliResult::InitConfig => {}
+        CliResult::ShowConfig => {}
         #[cfg(debug_assertions)]
         CliResult::SeedDatabase { count, resolved } => seed_database(resolved, count).await,
     }
@@ -112,40 +108,6 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
         "Generated {} fake project(s) in {}",
         count, resolved.settings.registry.data_directory
     );
-}
-
-fn show_config(resolved: ResolvedSettings) {
-    match toml::to_string_pretty(&resolved.settings) {
-        Ok(toml) => println!("{toml}"),
-        Err(e) => {
-            eprintln!("Error serializing config: {e}");
-            std::process::exit(1);
-        }
-    }
-}
-
-fn init_config(output: &Path) {
-    if output.exists() {
-        eprintln!("Error: File already exists: {}", output.display());
-        eprintln!("Remove the file or specify a different output path");
-        std::process::exit(1);
-    }
-
-    match toml::to_string_pretty(&Settings::default()) {
-        Ok(toml) => match std::fs::write(output, toml) {
-            Ok(()) => {
-                println!("Configuration file created: {}", output.display());
-            }
-            Err(e) => {
-                eprintln!("Error writing config file: {e}");
-                std::process::exit(1)
-            }
-        },
-        Err(e) => {
-            eprintln!("Error serializing config: {e}");
-            std::process::exit(1)
-        }
-    }
 }
 
 async fn run_server(settings: ResolvedSettings) {
