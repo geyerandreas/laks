@@ -1,10 +1,7 @@
 use axum::{
     Json,
     extract::{Multipart, OriginalUri, Path, State},
-    http::{
-        HeaderMap, StatusCode,
-        header::{self, CONTENT_TYPE},
-    },
+    http::{StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 use laks_appstate::AppState;
@@ -38,6 +35,20 @@ pub struct ProjectListJson {
     pub projects: Vec<ProjectItem>,
 }
 
+impl ProjectListJson {
+    fn from_projects(projects: Vec<String>) -> Self {
+        Self {
+            meta: VersionMeta {
+                version: "1.0".to_owned(),
+            },
+            projects: projects
+                .into_iter()
+                .map(|name| ProjectItem { name })
+                .collect(),
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct VersionMeta {
     #[serde(rename = "_version")]
@@ -47,6 +58,59 @@ pub struct VersionMeta {
 #[derive(Serialize, ToSchema)]
 pub struct ProjectItem {
     pub name: String,
+}
+
+trait ProjectListResponse {
+    fn render(projects: Vec<String>, original_uri: &OriginalUri) -> Response;
+}
+
+struct HtmlProjectListResponse;
+
+impl ProjectListResponse for HtmlProjectListResponse {
+    fn render(projects: Vec<String>, original_uri: &OriginalUri) -> Response {
+        let mut html = String::from("<!DOCTYPE html><html><body>\n");
+        for project in projects {
+            html.push_str(&format!(
+                "<a href=\"{}{}/\">{}</a>\n",
+                original_uri.path(),
+                project,
+                project
+            ));
+        }
+        html.push_str("</body></html>");
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            Html(html),
+        )
+            .into_response()
+    }
+}
+
+struct SimpleJsonProjectListResponse;
+
+impl ProjectListResponse for SimpleJsonProjectListResponse {
+    fn render(projects: Vec<String>, _: &OriginalUri) -> Response {
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, SIMPLE_JSON_MIME)],
+            Json(ProjectListJson::from_projects(projects)),
+        )
+            .into_response()
+    }
+}
+
+struct LaksJsonProjectListResponse;
+
+impl ProjectListResponse for LaksJsonProjectListResponse {
+    fn render(projects: Vec<String>, _: &OriginalUri) -> Response {
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, LAKS_JSON_MIME)],
+            Json(ProjectListJson::from_projects(projects)),
+        )
+            .into_response()
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -265,54 +329,12 @@ async fn list_projects(
 ) -> Result<impl IntoResponse, RegistryError> {
     let projects: Vec<String> = laks_db::registry::get_packages(&state.pool).await?;
 
-    match format {
-        ResponseFormat::Json => {
-            let body = ProjectListJson {
-                meta: VersionMeta {
-                    version: "1.0".to_owned(),
-                },
-                projects: projects
-                    .into_iter()
-                    .map(|name| ProjectItem { name })
-                    .collect(),
-            };
-            let mut headers = HeaderMap::new();
-            headers.insert(CONTENT_TYPE, SIMPLE_JSON_MIME.parse().unwrap());
-            Ok((StatusCode::OK, headers, Json(body)).into_response())
-        }
-        ResponseFormat::Html => {
-            let mut html = String::from("<!DOCTYPE html><html><body>\n");
-            for project in projects {
-                html.push_str(&format!(
-                    "<a href=\"{}{}/\">{}</a>\n",
-                    original_uri.path(),
-                    project,
-                    project
-                ));
-            }
-            html.push_str("</body></html>");
-            Ok((
-                StatusCode::OK,
-                [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                Html(html),
-            )
-                .into_response())
-        }
-        ResponseFormat::LaksJson => {
-            let body = ProjectListJson {
-                meta: VersionMeta {
-                    version: "1.0".to_owned(),
-                },
-                projects: projects
-                    .into_iter()
-                    .map(|name| ProjectItem { name })
-                    .collect(),
-            };
-            let mut headers = HeaderMap::new();
-            headers.insert(CONTENT_TYPE, LAKS_JSON_MIME.parse().unwrap());
-            Ok((StatusCode::OK, headers, Json(body)).into_response())
-        }
-    }
+    let response = match format {
+        ResponseFormat::Json => SimpleJsonProjectListResponse::render(projects, &original_uri),
+        ResponseFormat::Html => HtmlProjectListResponse::render(projects, &original_uri),
+        ResponseFormat::LaksJson => LaksJsonProjectListResponse::render(projects, &original_uri),
+    };
+    Ok(response)
 }
 
 #[derive(ToSchema)]
