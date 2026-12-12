@@ -60,6 +60,39 @@ pub struct ProjectItem {
     pub name: String,
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct LaksProjectListJson {
+    pub meta: VersionMeta,
+    pub projects: Vec<LaksProjectItem>,
+}
+
+impl LaksProjectListJson {
+    fn from_projects(projects: Vec<laks_db::registry::PackageSummary>) -> Self {
+        Self {
+            meta: VersionMeta {
+                version: "1.0".to_owned(),
+            },
+            projects: projects
+                .into_iter()
+                .map(|project| LaksProjectItem {
+                    name: project.name,
+                    latest_version: project.latest_version,
+                    uploaded_at: project.uploaded_at,
+                    total_downloads: project.total_downloads,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct LaksProjectItem {
+    pub name: String,
+    pub latest_version: Option<String>,
+    pub uploaded_at: Option<String>,
+    pub total_downloads: i64,
+}
+
 trait ProjectListResponse {
     fn render(projects: Vec<String>, original_uri: &OriginalUri) -> Response;
 }
@@ -102,12 +135,12 @@ impl ProjectListResponse for SimpleJsonProjectListResponse {
 
 struct LaksJsonProjectListResponse;
 
-impl ProjectListResponse for LaksJsonProjectListResponse {
-    fn render(projects: Vec<String>, _: &OriginalUri) -> Response {
+impl LaksJsonProjectListResponse {
+    fn render(projects: Vec<laks_db::registry::PackageSummary>) -> Response {
         (
             StatusCode::OK,
             [(header::CONTENT_TYPE, LAKS_JSON_MIME)],
-            Json(ProjectListJson::from_projects(projects)),
+            Json(LaksProjectListJson::from_projects(projects)),
         )
             .into_response()
     }
@@ -134,7 +167,7 @@ impl PackageFileJson {
         Self {
             url: format!("/packages/{package_name}/{filename}"),
             filename,
-            hashes: HashMap::from([("sha256".to_owned(), value.sha256_hash)]),
+            hashes: HashMap::from([("sha256".to_owned(), value.sha256_digest.clone())]),
             requires_python: value.requires_python,
         }
     }
@@ -215,7 +248,7 @@ fn project_html_response(normalized: &str, files: Vec<laks_db::registry::Package
         .into_iter()
         .map(|file| {
             let url = format!("/packages/{normalized}/{}", file.filename);
-            let hash = file.sha256_hash;
+            let hash = file.sha256_digest;
             let requires_python = file
                 .requires_python
                 .map(|value| format!(r#" data-requires-python="{value}""#))
@@ -277,7 +310,7 @@ async fn project_laks_json_response(
     let mut files = Vec::with_capacity(package_files.len());
     for package_file in package_files {
         let content = storage
-            .get(&package_file.file_path)
+            .get(&package_file.storage_path)
             .await
             .map_err(|error| RegistryError::Internal(anyhow::Error::new(error)))?;
         let distribution = Distribution::from_bytes(&package_file.filename, &content)
@@ -312,7 +345,7 @@ async fn project_laks_json_response(
             description = "List of all projects",
             content(
                 (String = "text/html"),
-                (ProjectListJson = LAKS_JSON_MIME),
+                (LaksProjectListJson = LAKS_JSON_MIME),
                 (ProjectListJson = SIMPLE_JSON_MIME),
             )
         ),
@@ -327,12 +360,19 @@ async fn list_projects(
     format: ResponseFormat,
     original_uri: OriginalUri,
 ) -> Result<impl IntoResponse, RegistryError> {
-    let projects: Vec<String> = laks_db::registry::get_packages(&state.pool).await?;
-
     let response = match format {
-        ResponseFormat::Json => SimpleJsonProjectListResponse::render(projects, &original_uri),
-        ResponseFormat::Html => HtmlProjectListResponse::render(projects, &original_uri),
-        ResponseFormat::LaksJson => LaksJsonProjectListResponse::render(projects, &original_uri),
+        ResponseFormat::Json => {
+            let projects = laks_db::registry::get_packages(&state.pool).await?;
+            SimpleJsonProjectListResponse::render(projects, &original_uri)
+        }
+        ResponseFormat::Html => {
+            let projects = laks_db::registry::get_packages(&state.pool).await?;
+            HtmlProjectListResponse::render(projects, &original_uri)
+        }
+        ResponseFormat::LaksJson => {
+            let projects = laks_db::registry::get_package_summaries(&state.pool).await?;
+            LaksJsonProjectListResponse::render(projects)
+        }
     };
     Ok(response)
 }
@@ -432,6 +472,7 @@ async fn upload_package(
     // Write metadata to state layer, stream bytes to backend local storage folder path
     // Production note: Store package metadata & files on target block paths or S3
     let storage_key = format!("{}/{filename}", &normalized_name);
+    let size_bytes = i64::try_from(file_bytes.len()).unwrap_or(i64::MAX);
     state
         .storage
         .put(&storage_key, file_bytes)
@@ -454,14 +495,41 @@ async fn upload_package(
             )
         })?;
 
-    laks_db::registry::add_package_file(
+    let release = laks_db::registry::add_release(
         &state.pool,
         package.id,
-        &filename,
         &version,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
         requires_python.as_deref(),
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, package = %name, "failed to add release");
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to add release".to_owned(),
+        )
+    })?;
+
+    laks_db::registry::add_release_file(
+        &state.pool,
+        release.id,
+        &filename,
+        "bdist_wheel",
+        "py3",
+        None,
+        None,
+        size_bytes,
         &hash_result,
+        None,
         &storage_key,
+        false,
+        None,
     )
     .await
     .map_err(|error| {

@@ -26,7 +26,7 @@ const packages = computed(() => {
     name: pkg.name,
     version: pkg.latest_version || 'N/A', // Fallback to 'N/A' if latest_version is not present
     uploadedAt: pkg.uploaded_at || 'Unknown', // Fallback to 'Unknown' if uploaded_at is not present
-    downloads: pkg.downloads || '0', // Fallback to '0' if downloads is not present
+    downloads: pkg.total_downloads ?? 0,
   }));
 });
 
