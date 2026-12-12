@@ -7,6 +7,9 @@ readme.workspace = true
 repository.workspace = true
 license.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
 pep440_rs.workspace = true
 serde.workspace = true
