@@ -46,7 +46,6 @@ pub enum ConfigCommands {
 }
 
 pub enum CliResult {
-    ShowHelp,
     RunServer(ResolvedSettings),
     InitConfig {
         output: PathBuf,
