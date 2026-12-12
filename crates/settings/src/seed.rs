@@ -32,6 +32,11 @@ pub struct GeneratedWheel {
     pub filename: String,
     pub version: String,
     pub requires_python: String,
+    pub summary: String,
+    pub description: String,
+    pub author: String,
+    pub author_email: String,
+    pub license: String,
     pub sha256_hash: String,
     pub file_path: String,
     pub path: PathBuf,
@@ -44,6 +49,11 @@ pub struct GeneratedSourceDist {
     pub filename: String,
     pub version: String,
     pub requires_python: String,
+    pub summary: String,
+    pub description: String,
+    pub author: String,
+    pub author_email: String,
+    pub license: String,
     pub sha256_hash: String,
     pub file_path: String,
     pub path: PathBuf,
@@ -141,6 +151,11 @@ pub fn generate_wheel_file(
         filename,
         version: package.version,
         requires_python: package.requires_python,
+        summary: package.summary,
+        description: package.description,
+        author: package.author,
+        author_email: package.author_email,
+        license: package.license,
         sha256_hash,
         file_path,
         path,
@@ -184,6 +199,11 @@ fn generate_source_dist_file(
         filename,
         version: package.version.clone(),
         requires_python: package.requires_python.clone(),
+        summary: package.summary.clone(),
+        description: package.description.clone(),
+        author: package.author.clone(),
+        author_email: package.author_email.clone(),
+        license: package.license.clone(),
         sha256_hash: hex::encode(Sha256::digest(source_bytes)),
         file_path,
         path,
@@ -206,7 +226,22 @@ fn normalize_package_name(name: &str) -> String {
     name.chars()
         .map(|character| character.to_ascii_lowercase())
         .collect::<String>()
-        .replace('_', "-")
+        .chars()
+        .fold(
+            (String::new(), false),
+            |(mut result, separator), character| {
+                if matches!(character, '-' | '_' | '.') {
+                    if !separator {
+                        result.push('-');
+                    }
+                    (result, true)
+                } else {
+                    result.push(character);
+                    (result, false)
+                }
+            },
+        )
+        .0
 }
 
 pub fn generate_fake_wheels(

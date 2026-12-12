@@ -69,14 +69,51 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
                 std::process::exit(1);
             });
 
-        laks_db::registry::add_package_file(
+        let release = laks_db::registry::add_release(
             &pool,
             package.id,
-            &wheel.filename,
             &wheel.version,
+            Some(&wheel.summary),
+            Some(&wheel.description),
+            Some("text/plain"),
+            Some(&wheel.author),
+            Some(&wheel.author_email),
+            Some(&wheel.license),
             Some(&wheel.requires_python),
+        )
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!(
+                "Error seeding release {} {}: {error}",
+                wheel.name, wheel.version
+            );
+            std::process::exit(1);
+        });
+
+        let wheel_size = i64::try_from(
+            std::fs::metadata(&wheel.path)
+                .unwrap_or_else(|error| {
+                    eprintln!("Error reading wheel {}: {error}", wheel.filename);
+                    std::process::exit(1);
+                })
+                .len(),
+        )
+        .unwrap_or(i64::MAX);
+
+        laks_db::registry::add_release_file(
+            &pool,
+            release.id,
+            &wheel.filename,
+            "bdist_wheel",
+            "py3",
+            Some("none"),
+            Some("any"),
+            wheel_size,
             &wheel.sha256_hash,
+            None,
             &wheel.file_path,
+            false,
+            None,
         )
         .await
         .unwrap_or_else(|error| {
@@ -85,14 +122,32 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
         });
 
         let source_dist = &wheel.source_dist;
-        laks_db::registry::add_package_file(
+        let source_size = i64::try_from(
+            std::fs::metadata(&source_dist.path)
+                .unwrap_or_else(|error| {
+                    eprintln!(
+                        "Error reading source distribution {}: {error}",
+                        source_dist.filename
+                    );
+                    std::process::exit(1);
+                })
+                .len(),
+        )
+        .unwrap_or(i64::MAX);
+        laks_db::registry::add_release_file(
             &pool,
-            package.id,
+            release.id,
             &source_dist.filename,
-            &source_dist.version,
-            Some(&source_dist.requires_python),
+            "sdist",
+            "source",
+            None,
+            None,
+            source_size,
             &source_dist.sha256_hash,
+            None,
             &source_dist.file_path,
+            false,
+            None,
         )
         .await
         .unwrap_or_else(|error| {

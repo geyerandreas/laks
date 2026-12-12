@@ -180,6 +180,12 @@ impl AsRef<str> for NormalizedName {
     }
 }
 
+impl From<&NormalizedName> for String {
+    fn from(name: &NormalizedName) -> Self {
+        name.0.clone()
+    }
+}
+
 impl fmt::Display for NormalizedName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
