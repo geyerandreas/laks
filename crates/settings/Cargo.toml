@@ -6,6 +6,9 @@ description.workspace = true
 repository.workspace = true
 license.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
 base64.workspace = true
 clap.workspace = true
