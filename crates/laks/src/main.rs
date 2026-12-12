@@ -100,7 +100,7 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
         )
         .unwrap_or(i64::MAX);
 
-        laks_db::registry::add_release_file(
+        let wheel_file = laks_db::registry::add_release_file(
             &pool,
             release.id,
             &wheel.filename,
@@ -120,6 +120,12 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
             eprintln!("Error seeding package file {}: {error}", wheel.filename);
             std::process::exit(1);
         });
+        seed_file_downloads(&pool, wheel_file.id, wheel.download_count)
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!("Error seeding downloads for {}: {error}", wheel.filename);
+                std::process::exit(1);
+            });
 
         let source_dist = &wheel.source_dist;
         let source_size = i64::try_from(
@@ -134,7 +140,7 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
                 .len(),
         )
         .unwrap_or(i64::MAX);
-        laks_db::registry::add_release_file(
+        let source_file = laks_db::registry::add_release_file(
             &pool,
             release.id,
             &source_dist.filename,
@@ -157,12 +163,39 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
             );
             std::process::exit(1);
         });
+        seed_file_downloads(&pool, source_file.id, source_dist.download_count)
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!(
+                    "Error seeding downloads for {}: {error}",
+                    source_dist.filename
+                );
+                std::process::exit(1);
+            });
     }
 
     println!(
         "Generated {} fake project(s) in {}",
         count, resolved.settings.registry.data_directory
     );
+}
+
+#[cfg(debug_assertions)]
+async fn seed_file_downloads(
+    pool: &SqlitePool,
+    file_id: i32,
+    download_count: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
+         VALUES ($1, DATE('now'), $2)
+         ON CONFLICT(file_id, download_date) DO NOTHING",
+    )
+    .bind(file_id)
+    .bind(download_count)
+    .execute(pool)
+    .await
+    .map(|_| ())
 }
 
 async fn run_server(settings: ResolvedSettings) {

@@ -78,3 +78,11 @@ END;
 CREATE INDEX idx_packages_normalized ON packages(normalized_name);
 CREATE INDEX idx_releases_package_id ON releases(package_id);
 CREATE INDEX idx_files_release_id ON release_files(release_id);
+
+CREATE TABLE daily_file_downloads (
+    file_id INTEGER NOT NULL,
+    download_date DATE NOT NULL, -- Stored as 'YYYY-MM-DD'
+    download_count INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (file_id, download_date), -- Composite PK acts as a fast index
+    FOREIGN KEY (file_id) REFERENCES release_files(id) ON DELETE CASCADE
+) WITHOUT ROWID;

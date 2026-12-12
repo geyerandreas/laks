@@ -37,6 +37,7 @@ pub struct GeneratedWheel {
     pub author: String,
     pub author_email: String,
     pub license: String,
+    pub download_count: i64,
     pub sha256_hash: String,
     pub file_path: String,
     pub path: PathBuf,
@@ -54,6 +55,7 @@ pub struct GeneratedSourceDist {
     pub author: String,
     pub author_email: String,
     pub license: String,
+    pub download_count: i64,
     pub sha256_hash: String,
     pub file_path: String,
     pub path: PathBuf,
@@ -156,6 +158,7 @@ pub fn generate_wheel_file(
         author: package.author,
         author_email: package.author_email,
         license: package.license,
+        download_count: rand::random_range(1..=1_000),
         sha256_hash,
         file_path,
         path,
@@ -204,6 +207,7 @@ fn generate_source_dist_file(
         author: package.author.clone(),
         author_email: package.author_email.clone(),
         license: package.license.clone(),
+        download_count: rand::random_range(1..=1_000),
         sha256_hash: hex::encode(Sha256::digest(source_bytes)),
         file_path,
         path,
@@ -434,6 +438,8 @@ mod tests {
             assert!(source_dist.file_path.ends_with(".tar.gz"));
             assert_eq!(source_dist.name, wheel.name);
             assert_eq!(source_dist.version, wheel.version);
+            assert!((1..=1_000).contains(&wheel.download_count));
+            assert!((1..=1_000).contains(&source_dist.download_count));
             let (source_metadata, source_code) = read_source_dist(source_dist);
             assert_eq!(source_metadata, metadata);
             assert_eq!(source_code.as_bytes(), PACKAGE_SOURCE);

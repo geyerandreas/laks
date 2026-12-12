@@ -78,6 +78,7 @@ impl LaksProjectListJson {
                     name: project.name,
                     latest_version: project.latest_version,
                     uploaded_at: project.uploaded_at,
+                    total_downloads: project.total_downloads,
                 })
                 .collect(),
         }
@@ -89,6 +90,7 @@ pub struct LaksProjectItem {
     pub name: String,
     pub latest_version: Option<String>,
     pub uploaded_at: Option<String>,
+    pub total_downloads: i64,
 }
 
 trait ProjectListResponse {

@@ -17,6 +17,7 @@ pub struct PackageSummary {
     pub name: String,
     pub latest_version: Option<String>,
     pub uploaded_at: Option<String>,
+    pub total_downloads: i64,
 }
 
 #[derive(Debug, FromRow)]
@@ -130,7 +131,14 @@ pub async fn get_package_summaries(
                     WHERE r.package_id = p.id
                     ORDER BY rf.uploaded_at DESC, rf.id DESC
                     LIMIT 1
-                ) AS uploaded_at
+                ) AS uploaded_at,
+                (
+                    SELECT COALESCE(SUM(d.download_count), 0)
+                    FROM releases r
+                    JOIN release_files rf ON rf.release_id = r.id
+                    JOIN daily_file_downloads d ON d.file_id = rf.id
+                    WHERE r.package_id = p.id
+                ) AS total_downloads
          FROM packages p
          ORDER BY p.package_name ASC",
     )
