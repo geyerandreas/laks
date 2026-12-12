@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui';
+import { useFetch } from '@vueuse/core';
+import { computed } from 'vue';
+
+// TODO: Add proper typing for the API response
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { data, isFetching, error } = useFetch<any>('/api/v1/registry/simple/', {
+  headers: {
+    accept: 'application/vnd.laks.v1+json',
+  },
+}).json();
 
 const columns = [
   { accessorKey: 'name', header: 'Package Name' },
@@ -9,38 +19,18 @@ const columns = [
   { id: 'actions', header: '' },
 ];
 
-const packages = [
-  {
-    id: 1,
-    name: 'data-analyzer-utils',
-    version: '2.1.4',
-    uploadedAt: '2 hours ago',
-    downloads: '1,204',
-  },
-  {
-    id: 2,
-    name: 'ml-pipeline-core',
-    version: '0.8.0-beta',
-    uploadedAt: '3 days ago',
-    downloads: '450',
-  },
-  {
-    id: 3,
-    name: 'fastapi-auth-helper',
-    version: '1.0.2',
-    uploadedAt: '1 week ago',
-    downloads: '9,821',
-  },
-  {
-    id: 4,
-    name: 'pytest-benchmark-logs',
-    version: '0.3.1',
-    uploadedAt: '3 weeks ago',
-    downloads: '1,007',
-  },
-];
+const packages = computed(() => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return data.value.projects.map((pkg: any) => ({
+    id: pkg.id || pkg.name, // Fallback to name if id is not present
+    name: pkg.name,
+    version: pkg.latest_version || 'N/A', // Fallback to 'N/A' if latest_version is not present
+    uploadedAt: pkg.uploaded_at || 'Unknown', // Fallback to 'Unknown' if uploaded_at is not present
+    downloads: pkg.downloads || '0', // Fallback to '0' if downloads is not present
+  }));
+});
 
-type Package = (typeof packages)[number];
+type Package = (typeof packages.value)[number];
 
 // Dynamic action items for rows
 const actionItems = (row: Package) => [
@@ -85,7 +75,25 @@ const actionItems = (row: Package) => [
       </p>
     </div>
 
-    <UCard>
+    <UEmpty
+      v-if="isFetching"
+      variant="naked"
+      class="mb-4"
+      :loading="isFetching"
+      title="Loading packages..."
+    />
+
+    <UAlert
+      v-else-if="error"
+      icon="i-lucide-alert-circle"
+      color="error"
+      variant="soft"
+      title="Error Fetching Packages"
+      description="There was an error while fetching your packages. Please try again later."
+      class="my-6"
+    />
+
+    <UCard v-else-if="data && data.projects.length > 0" class="overflow-hidden">
       <UTable :data="packages" :columns="columns as TableColumn<Package>[]">
         <!-- Custom Template for Name Column -->
         <template #name-cell="{ row }">
@@ -112,5 +120,15 @@ const actionItems = (row: Package) => [
         </template>
       </UTable>
     </UCard>
+
+    <UAlert
+      v-else
+      icon="i-lucide-package"
+      color="primary"
+      variant="soft"
+      title="No Packages Found"
+      description="You haven't uploaded any packages yet. Start by uploading your first Python package to your private repository."
+      class="my-6"
+    />
   </div>
 </template>
