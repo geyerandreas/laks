@@ -1,4 +1,4 @@
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{Parser, Subcommand};
 use core::option::Option;
 use std::{fs, path::PathBuf};
 
@@ -12,12 +12,12 @@ pub struct Cli {
     pub config_file: Option<PathBuf>,
 
     #[command(subcommand)]
-    pub command: Option<Commands>,
+    pub command: Commands,
 }
 
 #[derive(Subcommand)]
 pub enum Commands {
-    Start {},
+    Start,
     /// Configuration management commands
     Config {
         #[command(subcommand)]
@@ -42,7 +42,7 @@ pub enum ConfigCommands {
         output: Option<PathBuf>,
     },
     /// Show the current configuration
-    Show {},
+    Show,
 }
 
 pub enum CliResult {
@@ -67,7 +67,7 @@ pub fn parse_cli() -> CliResult {
     };
 
     match cli.command {
-        Some(Commands::Start {}) => match cli.config_file {
+        Commands::Start => match cli.config_file {
             Some(config_file) => {
                 let content = fs::read_to_string(config_file).unwrap();
                 let toml: Settings = toml::from_str(&content).expect("lol");
@@ -75,14 +75,14 @@ pub fn parse_cli() -> CliResult {
             }
             None => CliResult::RunServer(default),
         },
-        Some(Commands::Config {
+        Commands::Config {
             command: ConfigCommands::Init { output },
-        }) => CliResult::InitConfig {
+        } => CliResult::InitConfig {
             output: output.unwrap_or_else(|| PathBuf::from("laks.toml")),
         },
-        Some(Commands::Config {
+        Commands::Config {
             command: ConfigCommands::Show {},
-        }) => match cli.config_file {
+        } => match cli.config_file {
             Some(config_file) => {
                 let content = fs::read_to_string(config_file).unwrap();
                 let toml: Settings = toml::from_str(&content).expect("lol");
@@ -91,7 +91,7 @@ pub fn parse_cli() -> CliResult {
             None => CliResult::ShowConfig(default),
         },
         #[cfg(debug_assertions)]
-        Some(Commands::Seed { count }) => {
+        Commands::Seed { count } => {
             let resolved = match cli.config_file {
                 Some(config_file) => {
                     let content = fs::read_to_string(config_file)
@@ -103,11 +103,6 @@ pub fn parse_cli() -> CliResult {
                 None => default,
             };
             CliResult::SeedDatabase { count, resolved }
-        }
-
-        None => {
-            Cli::command().print_help().ok();
-            CliResult::ShowHelp
         }
     }
 }
