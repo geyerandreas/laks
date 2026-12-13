@@ -239,7 +239,7 @@ pub async fn delete(
         (status = 404, description = "User does not exist"),
     ),
 )]
-pub async fn get(
+async fn get(
     State(pool): State<SqlitePool>,
     Path(id): Path<i32>,
 ) -> Result<Json<UserPublic>, StatusCode> {
@@ -263,7 +263,7 @@ pub async fn get(
         (status = 500, description = "Internal server error")
     ),
 )]
-pub async fn update(
+async fn update(
     State(pool): State<SqlitePool>,
     Path(id): Path<i32>,
     Json(payload): Json<UserUpdate>,

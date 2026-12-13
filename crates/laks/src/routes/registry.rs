@@ -378,6 +378,7 @@ async fn list_projects(
 }
 
 #[derive(ToSchema)]
+#[allow(dead_code)]
 pub struct UploadPayload {
     /// The package archive to upload
     #[schema(value_type = String, format = Binary)]

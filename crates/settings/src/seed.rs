@@ -26,6 +26,25 @@ pub struct Package {
     pub license: String,
 }
 
+impl Package {
+    pub fn sample() -> Self {
+        Self {
+            name: "lorem".to_owned(),
+            version: "0.1.0".to_owned(),
+            requires_python: "3.10".to_owned(),
+            platforms: vec!["Linux".to_owned()],
+            summary: "A sample package".to_owned(),
+            description: "A sample package description".to_owned(),
+            keywords: "sample, package".to_owned(),
+            home_page: "https://example.invalid/lorem".to_owned(),
+            download_url: "https://example.invalid/lorem/download".to_owned(),
+            author: "Example Author".to_owned(),
+            author_email: "author@example.invalid".to_owned(),
+            license: "MIT".to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedWheel {
     pub name: String,
@@ -226,6 +245,7 @@ fn append_tar_file<W: Write>(
     archive.append_data(&mut header, path, content)
 }
 
+// TODO: consider using functionality from `laks_common::normalized_name`
 fn normalize_package_name(name: &str) -> String {
     name.chars()
         .map(|character| character.to_ascii_lowercase())
@@ -395,20 +415,7 @@ mod tests {
 
     #[test]
     fn test_generating_basic_wheel() {
-        let result = generate_wheel(&Package {
-            name: "lorem".to_owned(),
-            version: "0.1.0".to_owned(),
-            requires_python: "3.10".to_owned(),
-            platforms: vec!["Linux".to_owned()],
-            summary: "A sample package".to_owned(),
-            description: "A sample package description".to_owned(),
-            keywords: "sample, package".to_owned(),
-            home_page: "https://example.invalid/lorem".to_owned(),
-            download_url: "https://example.invalid/lorem/download".to_owned(),
-            author: "Example Author".to_owned(),
-            author_email: "author@example.invalid".to_owned(),
-            license: "MIT".to_owned(),
-        });
+        let result = generate_wheel(&Package::sample());
         assert!(result.unwrap().len() > 0);
     }
 
