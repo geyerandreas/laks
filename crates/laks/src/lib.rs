@@ -25,6 +25,17 @@ use tracing::{error, info, trace};
 use tracing_subscriber::fmt::format;
 
 pub async fn run_server(settings: ResolvedSettings) {
+    run_server_inner(settings, None).await;
+}
+
+pub async fn run_server_with_listener(
+    settings: ResolvedSettings,
+    listener: tokio::net::TcpListener,
+) {
+    run_server_inner(settings, Some(listener)).await;
+}
+
+async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::net::TcpListener>) {
     init_tracing(&settings.settings.log);
 
     let storage = init_storage(&settings);
@@ -52,11 +63,18 @@ pub async fn run_server(settings: ResolvedSettings) {
 
     let app = routes::create_router(AppState { pool, jwt, storage });
 
-    let address = SocketAddr::from(settings.settings.local);
-
-    let listener = tokio::net::TcpListener::bind(address)
-        .await
-        .unwrap_or_else(|_| panic!("Failed to bind to address: {address}"));
+    let listener = match listener {
+        Some(listener) => listener,
+        None => {
+            let address = SocketAddr::from(settings.settings.local);
+            tokio::net::TcpListener::bind(address)
+                .await
+                .unwrap_or_else(|_| panic!("Failed to bind to address: {address}"))
+        }
+    };
+    let address = listener
+        .local_addr()
+        .unwrap_or_else(|error| panic!("Failed to determine bound address: {error}"));
     info!("The server has been started on http://{address}");
 
     let shutdown = Arc::new(AtomicBool::new(false));
