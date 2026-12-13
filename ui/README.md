@@ -10,6 +10,16 @@ bun run dev
 
 The development server uses port 3000 and proxies `/api` to the backend at `http://localhost:8080`.
 
+To regenerate the checked-in API types, start the backend on port 8080 and run:
+
+```sh
+bun run generate:api-types
+```
+
+The generated types are written to `src/types/api.ts`. Do not edit that file
+directly; regenerate it after changing the backend's OpenAPI schema.
+For example, import a schema with `import type { UserPublic } from '@/types/api'`.
+
 ```sh
 bun run lint
 bun run format:check
