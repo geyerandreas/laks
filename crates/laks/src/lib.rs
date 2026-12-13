@@ -40,8 +40,15 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
 
     let storage = init_storage(&settings);
 
+    let connection_string = match &settings.settings.database {
+        laks_settings::DatabaseConfig::Sqlite(sqlite_config) => {
+            info!("Using SQLite database at {}", sqlite_config.path.display());
+            sqlite_config.connection_string()
+        }
+    };
+
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .connect(&settings.settings.database.db)
+        .connect(&connection_string)
         .await
         .expect("successful database connect");
 

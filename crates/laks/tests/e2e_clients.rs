@@ -7,25 +7,16 @@ use laks_settings::{
 };
 
 #[tokio::test]
-async fn test_database_opens_in_configured_base_directory() {
-    let temp_dir = tempfile::TempDir::new().unwrap();
-    let settings = Settings::default().with_base_directory(temp_dir.path().to_str().unwrap());
-
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .connect(&settings.database.db)
-        .await
-        .unwrap();
-
-    assert!(temp_dir.path().join("laks.sqlite").exists());
-    pool.close().await;
-}
-
-#[tokio::test]
 async fn test_upload_and_install_lifecycle() {
     let temp_dir = tempfile::TempDir::new().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let settings = Settings::default().with_base_directory(&temp_dir);
+    let mut settings = Settings::default();
+    settings.database =
+        laks_settings::DatabaseConfig::Sqlite(laks_settings::database::SqliteConfig {
+            path: temp_dir.path().join("laks.sqlite"),
+        });
+    settings.registry = settings.registry.with_base_directory(temp_dir.path());
     let base_url = format!("http://{address}");
 
     unsafe { env::set_var("LAKS_JWT_SECRET", "test-secret") };

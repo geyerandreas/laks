@@ -7,6 +7,8 @@ mod registry;
 #[cfg(debug_assertions)]
 pub mod seed;
 
+pub mod database;
 pub mod settings;
 pub mod setup;
-mod sqlite;
+
+pub use database::DatabaseConfig;

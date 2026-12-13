@@ -22,8 +22,11 @@ async fn main() {
 
 #[cfg(debug_assertions)]
 async fn seed_database(resolved: ResolvedSettings, count: usize) {
+    let connection_string = match &resolved.settings.database {
+        laks_settings::DatabaseConfig::Sqlite(sqlite_config) => sqlite_config.connection_string(),
+    };
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .connect(&resolved.settings.database.db)
+        .connect(&connection_string)
         .await
         .unwrap_or_else(|error| {
             eprintln!("Error connecting to database: {error}");
