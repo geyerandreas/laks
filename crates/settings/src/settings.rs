@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -35,9 +37,9 @@ impl Settings {
         self
     }
 
-    pub fn with_base_directory(mut self, base_directory: &str) -> Self {
-        self.database = self.database.with_base_directory(base_directory);
-        self.registry = self.registry.with_base_directory(base_directory);
+    pub fn with_base_directory(mut self, base_directory: impl AsRef<Path>) -> Self {
+        self.database = self.database.with_base_directory(&base_directory);
+        self.registry = self.registry.with_base_directory(&base_directory);
         self
     }
 }

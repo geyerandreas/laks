@@ -1,5 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::{Compression, write::GzEncoder};
+use laks_common::NormalizedName;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::{Cursor, Write};
@@ -12,7 +13,7 @@ const PACKAGE_SOURCE: &[u8] = b"def hello():\n    return 'Hello from Rust-genera
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
-    pub name: String,
+    pub name: NormalizedName,
     pub version: String,
     pub requires_python: String,
     pub platforms: Vec<String>,
@@ -29,7 +30,7 @@ pub struct Package {
 impl Package {
     pub fn sample() -> Self {
         Self {
-            name: "lorem".to_owned(),
+            name: NormalizedName::from_unchecked("lorem"),
             version: "0.1.0".to_owned(),
             requires_python: "3.10".to_owned(),
             platforms: vec!["Linux".to_owned()],
@@ -47,7 +48,7 @@ impl Package {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedWheel {
-    pub name: String,
+    pub name: NormalizedName,
     pub filename: String,
     pub version: String,
     pub requires_python: String,
@@ -65,7 +66,7 @@ pub struct GeneratedWheel {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedSourceDist {
-    pub name: String,
+    pub name: NormalizedName,
     pub filename: String,
     pub version: String,
     pub requires_python: String,
@@ -155,10 +156,8 @@ pub fn generate_wheel_file(
     let source_dist = generate_source_dist_file(output_dir.as_ref(), &package)?;
     let wheel_bytes =
         generate_wheel(&package).map_err(|error| std::io::Error::other(error.to_string()))?;
-    let wheel_name = package.name.replace('-', "_");
-    let filename = format!("{}-{}-py3-none-any.whl", wheel_name, package.version);
-    let normalized_name = normalize_package_name(&package.name);
-    let file_path = format!("{normalized_name}/{filename}");
+    let filename = format!("{}-{}-py3-none-any.whl", package.name, package.version);
+    let file_path = format!("{}/{}", package.name, filename);
     let path = output_dir.as_ref().join(&file_path);
 
     if let Some(parent) = path.parent() {
@@ -189,8 +188,7 @@ fn generate_source_dist_file(
     output_dir: impl AsRef<Path>,
     package: &Package,
 ) -> std::io::Result<GeneratedSourceDist> {
-    let source_name = normalize_package_name(&package.name);
-    let source_root = format!("{source_name}-{}", package.version);
+    let source_root = format!("{}-{}", package.name, package.version);
     let metadata = package_metadata(package);
     let module_name = package.name.replace('-', "_");
     let encoder = GzEncoder::new(Vec::new(), Compression::default());
@@ -208,8 +206,8 @@ fn generate_source_dist_file(
     )?;
 
     let source_bytes = archive.into_inner()?.finish()?;
-    let filename = format!("{source_name}-{}.tar.gz", package.version);
-    let file_path = format!("{source_name}/{filename}");
+    let filename = format!("{}-{}.tar.gz", package.name, package.version);
+    let file_path = format!("{}/{}", package.name, filename);
     let path = output_dir.as_ref().join(&file_path);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -245,29 +243,6 @@ fn append_tar_file<W: Write>(
     archive.append_data(&mut header, path, content)
 }
 
-// TODO: consider using functionality from `laks_common::normalized_name`
-fn normalize_package_name(name: &str) -> String {
-    name.chars()
-        .map(|character| character.to_ascii_lowercase())
-        .collect::<String>()
-        .chars()
-        .fold(
-            (String::new(), false),
-            |(mut result, separator), character| {
-                if matches!(character, '-' | '_' | '.') {
-                    if !separator {
-                        result.push('-');
-                    }
-                    (result, true)
-                } else {
-                    result.push(character);
-                    (result, false)
-                }
-            },
-        )
-        .0
-}
-
 pub fn generate_fake_wheels(
     output_dir: impl AsRef<Path>,
     count: usize,
@@ -276,13 +251,16 @@ pub fn generate_fake_wheels(
     let mut project_names = HashSet::with_capacity(count);
 
     for index in 0..count {
-        let base_name =
-            petname::petname(rand::random_range(1..=3), "-").expect("should create a petname");
+        let base_name = NormalizedName::new(
+            petname::petname(rand::random_range(1..=3), "-").expect("should create a petname"),
+        )
+        .expect("should create a valid normalized name");
         let mut name = base_name.clone();
         let mut suffix = 0;
         while !project_names.insert(name.clone()) {
             suffix += 1;
-            name = format!("{base_name}-{index}-{suffix}");
+            name = NormalizedName::new(format!("{base_name}-{index}-{suffix}"))
+                .expect("should create a valid normalized name");
         }
 
         let requires_python = format!("3.{}", rand::random_range(10..=15));

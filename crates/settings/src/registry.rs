@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::settings::BASE_DIRECTORY;
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +17,8 @@ impl Default for Registry {
 }
 
 impl Registry {
-    pub fn with_base_directory(mut self, base_directory: &str) -> Self {
-        self.data_directory = format!("{base_directory}/storage");
+    pub fn with_base_directory(mut self, base_directory: impl AsRef<Path>) -> Self {
+        self.data_directory = format!("{}/storage", base_directory.as_ref().display());
         self
     }
 }
