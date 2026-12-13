@@ -31,14 +31,14 @@ impl JwtService {
         encode(
             &Header::default(),
             &claims,
-            &EncodingKey::from_secret(&self.secret),
+            &EncodingKey::from_secret(&self.secret)?,
         )
     }
 
     pub fn validate_token(&self, token: &str) -> Result<Claims, Error> {
         let token_data = decode(
             token,
-            &DecodingKey::from_secret(&self.secret),
+            &DecodingKey::from_secret(&self.secret)?,
             &Validation::default(),
         )?;
 
