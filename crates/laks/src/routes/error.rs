@@ -34,16 +34,6 @@ impl ProblemDetails {
             instance: None,
         }
     }
-
-    pub fn with_type(mut self, problem_type: impl Into<String>) -> Self {
-        self.problem_type = Some(problem_type.into());
-        self
-    }
-
-    pub fn with_instance(mut self, instance: impl Into<String>) -> Self {
-        self.instance = Some(instance.into());
-        self
-    }
 }
 
 impl IntoResponse for ProblemDetails {

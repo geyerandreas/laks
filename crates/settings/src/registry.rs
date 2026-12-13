@@ -13,3 +13,10 @@ impl Default for Registry {
         }
     }
 }
+
+impl Registry {
+    pub fn with_base_directory(mut self, base_directory: &str) -> Self {
+        self.data_directory = format!("{base_directory}/storage");
+        self
+    }
+}

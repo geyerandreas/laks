@@ -28,3 +28,16 @@ impl Default for Settings {
         }
     }
 }
+
+impl Settings {
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.local = self.local.with_port(port);
+        self
+    }
+
+    pub fn with_base_directory(mut self, base_directory: &str) -> Self {
+        self.database = self.database.with_base_directory(base_directory);
+        self.registry = self.registry.with_base_directory(base_directory);
+        self
+    }
+}

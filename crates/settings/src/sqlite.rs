@@ -21,3 +21,10 @@ impl Default for SQLite {
         }
     }
 }
+
+impl SQLite {
+    pub fn with_base_directory(mut self, base_directory: &str) -> Self {
+        self.db = format!("sqlite://./{base_directory}/laks.sqlite?mode=rwc");
+        self
+    }
+}
