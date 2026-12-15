@@ -99,9 +99,12 @@ const actionItems = (row: Package) => [
         <template #name-cell="{ row }">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-package" class="w-5 h-5 text-gray-400" />
-            <span class="font-medium text-gray-900 dark:text-white">{{
-              row.original.name
-            }}</span>
+            <RouterLink
+              :to="`/package/${encodeURIComponent(row.original.name)}/details`"
+              class="font-medium text-highlighted hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {{ row.original.name }}
+            </RouterLink>
           </div>
         </template>
 
