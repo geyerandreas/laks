@@ -5,9 +5,10 @@ use axum::{
 use laks_db::users::{Session, User};
 use laks_settings::database::DbPool;
 use tower_cookies::Cookies;
+use uuid::Uuid;
 
 pub struct AuthUser {
-    pub user_id: String,
+    pub user_id: Uuid,
     pub user: User,
     pub session: Session,
 }

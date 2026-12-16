@@ -1,5 +1,6 @@
 use laks_auth::password::{hash_password, verify_password};
 use laks_settings::database::DbPool;
+use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChangePasswordError {
@@ -19,7 +20,7 @@ pub enum ChangePasswordError {
 /// Returns an error when the password is invalid, credentials do not match, or persistence fails.
 pub async fn change_password(
     pool: &DbPool,
-    user_id: &str,
+    user_id: &Uuid,
     current_password: &str,
     new_password: &str,
 ) -> Result<(), ChangePasswordError> {

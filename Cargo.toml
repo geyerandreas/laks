@@ -34,7 +34,7 @@ rfc2047-decoder = { version = "1.1.2" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154" }
 sha2 = { version = "0.11.1" }
-sqlx = { version = "0.9.0", features = ["runtime-tokio", "sqlite", "chrono"] }
+sqlx = { version = "0.9.0", features = ["chrono", "runtime-tokio", "sqlite", "uuid"] }
 tar = { version = "0.4.46" }
 tempfile = { version = "3.27.0" }
 thiserror = { version = "2.0.20" }
@@ -45,9 +45,10 @@ tower-cookies = { version = "0.11.0" }
 tower-http = { version = "0.7.1", features = ["cors", "fs", "trace"] }
 tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-utoipa = { version = "6.0.0", features = ["axum_extras", "chrono"] }
+utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-axum = { version = "0.3.0" }
 utoipa-swagger-ui = { version = "10.0.1", features = ["axum"] }
+uuid = { version = "1.29.3", features = ["serde", "v7"] }
 zip = { version = "9.6.0", default-features = false, features = ["deflate"] }
 
 laks-appstate = { path = "./crates/appstate/", version = "0.1.0" }

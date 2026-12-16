@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
+use uuid::Uuid;
 
 use crate::auth::AuthUser;
 
@@ -24,7 +25,7 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
 
 #[derive(Serialize, ToSchema)]
 struct UserPublic {
-    id: String,
+    id: Uuid,
     email: EmailAddress,
     name: String,
 }
@@ -242,7 +243,7 @@ pub async fn delete(
 )]
 async fn get(
     State(pool): State<DbPool>,
-    Path(id): Path<String>,
+    Path(id): Path<Uuid>,
 ) -> Result<Json<UserPublic>, StatusCode> {
     let user = laks_db::users::get(&pool, &id)
         .await
@@ -266,7 +267,7 @@ async fn get(
 )]
 async fn update(
     State(pool): State<DbPool>,
-    Path(id): Path<String>,
+    Path(id): Path<Uuid>,
     Json(payload): Json<UserUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {
     let user = laks_db::users::update(&pool, &id, &payload.into())
