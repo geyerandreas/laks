@@ -1,7 +1,11 @@
+use laks_settings::database::DbPool;
+
 pub mod error;
 pub mod registry;
 pub mod users;
 
-pub async fn migrate(pool: &sqlx::SqlitePool) -> Result<(), sqlx::migrate::MigrateError> {
-    sqlx::migrate!("./migrations").run(pool).await
+pub async fn migrate(pool: &DbPool) -> Result<(), sqlx::migrate::MigrateError> {
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::migrate!("./migrations").run(pool).await,
+    }
 }

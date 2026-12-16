@@ -1398,8 +1398,8 @@ version = "0.1.1"
 dependencies = [
  "axum",
  "laks-auth",
+ "laks-settings",
  "laks-storage",
- "sqlx",
 ]
 
 [[package]]
@@ -1454,6 +1454,7 @@ dependencies = [
  "rand",
  "serde",
  "sha2 0.11.1",
+ "sqlx",
  "tar",
  "tempfile",
  "toml",
