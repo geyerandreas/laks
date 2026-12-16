@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub struct Claims {
     pub sub: String,
     pub exp: i64,
+    #[serde(default)]
+    pub auth_version: i64,
 }
 
 #[derive(Clone)]
@@ -21,11 +23,25 @@ impl JwtService {
     }
 
     pub fn create_token(&self, user_id: i32, ttl_seconds: i64) -> Result<String, Error> {
+        self.create_token_with_auth_version(user_id, 0, ttl_seconds)
+    }
+
+    /// Create a token carrying the current account authentication version.
+    ///
+    /// # Errors
+    /// Returns an error if the token cannot be encoded.
+    pub fn create_token_with_auth_version(
+        &self,
+        user_id: i32,
+        auth_version: i64,
+        ttl_seconds: i64,
+    ) -> Result<String, Error> {
         let expiration = Utc::now().timestamp() + ttl_seconds;
 
         let claims = Claims {
             sub: user_id.to_string(),
             exp: expiration,
+            auth_version,
         };
 
         encode(

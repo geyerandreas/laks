@@ -56,7 +56,7 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
   isSubmitting.value = true;
 
   try {
-    await api('/api/v1/auth/login', {
+    await api('/api/v1/identity/login', {
       method: 'POST',
       credentials: 'include',
       body: payload.data,

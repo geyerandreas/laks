@@ -66,12 +66,12 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
   try {
     const { name, email, password } = payload.data;
 
-    await api('/api/v1/auth/register', {
+    await api('/api/v1/identity/register', {
       method: 'POST',
       body: { name, email, password },
     });
 
-    await api('/api/v1/auth/login', {
+    await api('/api/v1/identity/login', {
       method: 'POST',
       credentials: 'include',
       body: { email, password },

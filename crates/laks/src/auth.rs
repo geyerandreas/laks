@@ -3,6 +3,7 @@ use axum::{
     http::StatusCode,
 };
 use laks_auth::jwt::JwtService;
+use laks_settings::database::DbPool;
 use tower_cookies::Cookies;
 
 pub struct AuthUser {
@@ -12,6 +13,7 @@ pub struct AuthUser {
 impl<S> FromRequestParts<S> for AuthUser
 where
     S: Send + Sync,
+    DbPool: FromRef<S>,
     JwtService: FromRef<S>,
 {
     type Rejection = StatusCode;
@@ -47,6 +49,19 @@ where
             .sub
             .parse::<i32>()
             .map_err(|_| StatusCode::UNAUTHORIZED)?;
+
+        let pool = DbPool::from_ref(state);
+        let auth_version = laks_db::users::get_auth_version(&pool, user_id)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "Failed to validate authentication version");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+
+        if claims.auth_version != auth_version {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
 
         Ok(Self { user_id })
     }
