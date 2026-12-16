@@ -22,6 +22,10 @@ const router = createRouter({
     },
     { path: '/packages', component: () => import('@/pages/PackagesPage.vue') },
     {
+      path: '/package/:name/details',
+      component: () => import('@/pages/PackageDetailsPage.vue'),
+    },
+    {
       path: '/settings',
       component: () => import('@/pages/SettingsPage.vue'),
       children: [

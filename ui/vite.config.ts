@@ -17,7 +17,10 @@ export default defineConfig({
   server: {
     port: 3000,
     strictPort: true,
-    proxy: { '/api': 'http://localhost:8080' }, // proxy to backend for local development
+    proxy: {
+      '/api': 'http://localhost:8080',
+      '^/packages/': 'http://localhost:8080',
+    },
   },
   resolve: {
     alias: {
