@@ -1,5 +1,4 @@
 use std::{
-    env,
     io::{Read, Write},
     net::TcpStream,
     time::Duration,
@@ -87,9 +86,6 @@ async fn identity_routes_support_authentication_and_password_change() {
     });
     settings.registry = settings.registry.with_base_directory(temp_dir.path());
 
-    // SAFETY: this integration test is the only test in its binary and sets the
-    // server's required secret before starting it.
-    unsafe { env::set_var("LAKS_JWT_SECRET", "identity-route-test-secret") };
     let server = tokio::spawn(laks::run_server_with_listener(
         laks_settings::cli::ResolvedSettings { settings },
         listener,

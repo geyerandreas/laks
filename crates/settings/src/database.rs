@@ -58,7 +58,8 @@ impl DatabaseConfig {
             DatabaseConfig::Sqlite(cfg) => {
                 let options = SqliteConnectOptions::new()
                     .filename(&cfg.path)
-                    .create_if_missing(true);
+                    .create_if_missing(true)
+                    .foreign_keys(true);
 
                 let pool = SqlitePoolOptions::new()
                     .max_connections(5)

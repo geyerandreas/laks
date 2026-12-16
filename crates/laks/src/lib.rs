@@ -13,7 +13,6 @@ use std::{
 };
 
 use laks_appstate::AppState;
-use laks_auth::jwt::JwtService;
 use laks_db::users::{User, UserCreate, create};
 use laks_settings::{
     cli::ResolvedSettings,
@@ -61,12 +60,8 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
             .expect("initial admin account should be created");
     }
 
-    let jwt_secret = std::env::var("LAKS_JWT_SECRET").expect("LAKS_JWT_SECRET must be set");
-    let jwt = JwtService::new(jwt_secret);
-
     let app = routes::create_router(AppState {
         pool: db_pool,
-        jwt,
         storage,
     });
 

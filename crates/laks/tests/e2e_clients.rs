@@ -1,4 +1,3 @@
-use std::env;
 use std::process::Command;
 
 use laks_settings::{
@@ -19,7 +18,6 @@ async fn test_upload_and_install_lifecycle() {
     settings.registry = settings.registry.with_base_directory(temp_dir.path());
     let base_url = format!("http://{address}");
 
-    unsafe { env::set_var("LAKS_JWT_SECRET", "test-secret") };
     let server = tokio::spawn(laks::run_server_with_listener(
         laks_settings::cli::ResolvedSettings { settings },
         listener,

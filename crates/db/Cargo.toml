@@ -11,6 +11,9 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+chrono.workspace = true
+hex.workspace = true
+rand.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
@@ -19,3 +22,6 @@ utoipa.workspace = true
 laks-auth.workspace = true
 laks-common.workspace = true
 laks-settings.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

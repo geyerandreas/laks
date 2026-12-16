@@ -4,6 +4,17 @@
 operations for users and Python packages, and manages the schema with
 [SQLx](https://github.com/transact-rs/sqlx) migrations.
 
+## Identity persistence
+
+The identity schema uses `users`, `sessions`, `accounts`, and `verifications`.
+Existing integer user IDs are preserved as their decimal text representation;
+`is_admin` and API tokens are retained. Existing password hashes move into
+credential-provider account rows. The previous application used stateless JWTs
+and had no persisted active sessions, so those tokens are not migrated and are
+no longer accepted after the migration. Email and password-reset flows still
+need a mail delivery integration before they can issue usable verification
+links.
+
 ## Migrations
 
 Migration files live in [`migrations/`](./migrations/). They are embedded into
