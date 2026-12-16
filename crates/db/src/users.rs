@@ -6,14 +6,14 @@ use laks_common::user_name::UserName;
 use laks_settings::database::DbPool;
 use laks_settings::setup::Setup;
 use sqlx::{Error, FromRow};
+use uuid::Uuid;
 
 #[derive(Clone, Debug, FromRow)]
 pub struct User {
-    pub id: String,
+    pub id: Uuid,
     pub email: EmailAddress,
     pub name: UserName,
     pub email_verified: bool,
-    pub image: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub is_admin: bool,
@@ -21,8 +21,8 @@ pub struct User {
 
 #[derive(Clone, Debug, FromRow)]
 pub struct Session {
-    pub id: String,
-    pub user_id: String,
+    pub id: Uuid,
+    pub user_id: Uuid,
     pub token: String,
     pub expires_at: DateTime<Utc>,
     pub ip_address: Option<String>,
@@ -33,9 +33,9 @@ pub struct Session {
 
 #[derive(Debug, FromRow)]
 pub struct Account {
-    pub id: String,
-    pub user_id: String,
-    pub account_id: String,
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub account_id: Uuid,
     pub provider_id: String,
     pub access_token: Option<String>,
     pub refresh_token: Option<String>,
@@ -50,7 +50,7 @@ pub struct Account {
 
 #[derive(Debug, FromRow)]
 pub struct Verification {
-    pub id: String,
+    pub id: Uuid,
     pub identifier: String,
     pub value: String,
     pub expires_at: DateTime<Utc>,
@@ -60,8 +60,8 @@ pub struct Verification {
 
 #[derive(Debug, FromRow)]
 pub struct AuthCredentials {
-    pub user_id: String,
-    pub account_id: String,
+    pub user_id: Uuid,
+    pub account_id: Uuid,
     pub password_hash: String,
 }
 
@@ -91,11 +91,11 @@ impl From<Setup> for UserCreate {
     }
 }
 
-pub async fn get(pool: &DbPool, id: &str) -> Result<User, Error> {
+pub async fn get(pool: &DbPool, id: &Uuid) -> Result<User, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
             sqlx::query_as::<_, User>(
-                r#"SELECT id, email, name, email_verified, image, created_at, updated_at, is_admin
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
                    FROM users WHERE id = $1"#,
             )
             .bind(id)
@@ -134,7 +134,7 @@ pub async fn get_auth_credentials_by_email(
 /// Returns an error if the database query fails.
 pub async fn get_auth_credentials_by_id(
     pool: &DbPool,
-    id: &str,
+    id: &Uuid,
 ) -> Result<Option<AuthCredentials>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
@@ -164,9 +164,9 @@ pub async fn create(pool: &DbPool, user: &UserCreate) -> Result<User> {
         DbPool::Sqlite(pool) => {
             let mut transaction = pool.begin().await?;
             let created_user = sqlx::query_as::<_, User>(
-                "INSERT INTO users (id, name, email, email_verified, image, created_at, updated_at, is_admin)
-                   VALUES ($1, $2, $3, FALSE, NULL, $4, $4, $5)
-                   RETURNING id, email, name, email_verified, image, created_at, updated_at, is_admin",
+                "INSERT INTO users (id, name, email, email_verified, created_at, updated_at, is_admin)
+                   VALUES ($1, $2, $3, FALSE, $4, $4, $5)
+                   RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
             )
             .bind(&user_id)
             .bind(&user.name)
@@ -200,7 +200,7 @@ pub async fn create(pool: &DbPool, user: &UserCreate) -> Result<User> {
 /// Returns an error if the database insert fails.
 pub async fn create_session(
     pool: &DbPool,
-    user_id: &str,
+    user_id: &Uuid,
     token: &str,
     expires_at: DateTime<Utc>,
     ip_address: Option<&str>,
@@ -248,7 +248,7 @@ pub async fn get_session_by_token(pool: &DbPool, token: &str) -> Result<Option<S
 ///
 /// # Errors
 /// Returns an error if the database operation fails.
-pub async fn delete_session(pool: &DbPool, id: &str) -> Result<bool, Error> {
+pub async fn delete_session(pool: &DbPool, id: &Uuid) -> Result<bool, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
             let result = sqlx::query("DELETE FROM sessions WHERE id = $1")
@@ -266,8 +266,8 @@ pub async fn delete_session(pool: &DbPool, id: &str) -> Result<bool, Error> {
 /// Returns an error if the update or session deletion fails.
 pub async fn update_password_and_revoke_sessions(
     pool: &DbPool,
-    user_id: &str,
-    account_id: &str,
+    user_id: &Uuid,
+    account_id: &Uuid,
     current_password_hash: &str,
     password_hash: &str,
 ) -> Result<bool, Error> {
@@ -309,7 +309,7 @@ pub async fn get_all(pool: &DbPool) -> Result<Vec<User>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
             sqlx::query_as::<_, User>(
-                r#"SELECT id, email, name, email_verified, image, created_at, updated_at, is_admin
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
                    FROM users"#,
             )
             .fetch_all(pool)
@@ -322,7 +322,7 @@ pub async fn get_all(pool: &DbPool) -> Result<Vec<User>, Error> {
 ///
 /// # Errors
 /// Returns an error if the database update fails.
-pub async fn update(pool: &DbPool, id: &str, user: &UserUpdate) -> Result<User, Error> {
+pub async fn update(pool: &DbPool, id: &Uuid, user: &UserUpdate) -> Result<User, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
             sqlx::query_as::<_, User>(
@@ -332,7 +332,7 @@ pub async fn update(pool: &DbPool, id: &str, user: &UserUpdate) -> Result<User, 
                        is_admin = COALESCE($3, is_admin),
                        updated_at = CURRENT_TIMESTAMP
                    WHERE id = $4
-                   RETURNING id, email, name, email_verified, image, created_at, updated_at, is_admin",
+                   RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
             )
             .bind(&user.name)
             .bind(&user.email)
@@ -373,6 +373,6 @@ pub async fn no_user_exists(pool: &DbPool) -> Result<bool> {
     }
 }
 
-fn random_id() -> String {
-    hex::encode(rand::random::<[u8; 16]>())
+fn random_id() -> Uuid {
+    Uuid::now_v7()
 }
