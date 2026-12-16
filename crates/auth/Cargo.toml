@@ -11,7 +11,5 @@ workspace = true
 
 [dependencies]
 argon2.workspace = true
-chrono.workspace = true
-jsonwebtoken.workspace = true
 serde.workspace = true
 thiserror.workspace = true

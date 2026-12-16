@@ -10,8 +10,22 @@
  * ---------------------------------------------------------------
  */
 
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
 /** @format email */
 export type EmailAddress = string;
+
+export interface EmailRequest {
+  email: string;
+}
+
+export interface IdentityResponse {
+  email: EmailAddress;
+  name: string;
+}
 
 export interface LaksProjectItem {
   latest_version?: string | null;
@@ -99,6 +113,15 @@ export interface RegisterResponse {
   name: string;
 }
 
+export interface ResetPasswordRequest {
+  newPassword: string;
+  token: string;
+}
+
+export interface TokenRequest {
+  token: string;
+}
+
 export interface UploadPayload {
   /**
    * The package archive to upload
@@ -134,6 +157,7 @@ export interface UserProfileUpdate {
 
 export interface UserPublic {
   email: EmailAddress;
+  id: string;
   name: string;
 }
 

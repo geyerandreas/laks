@@ -19,7 +19,7 @@ pub enum ChangePasswordError {
 /// Returns an error when the password is invalid, credentials do not match, or persistence fails.
 pub async fn change_password(
     pool: &DbPool,
-    user_id: i32,
+    user_id: &str,
     current_password: &str,
     new_password: &str,
 ) -> Result<(), ChangePasswordError> {
@@ -36,9 +36,10 @@ pub async fn change_password(
     }
 
     let password_hash = hash_password(new_password)?;
-    let updated = laks_db::users::update_password_hash(
+    let updated = laks_db::users::update_password_and_revoke_sessions(
         pool,
         user_id,
+        &credentials.account_id,
         &credentials.password_hash,
         &password_hash,
     )

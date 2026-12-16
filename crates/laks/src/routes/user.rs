@@ -24,6 +24,7 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
 
 #[derive(Serialize, ToSchema)]
 struct UserPublic {
+    id: String,
     email: EmailAddress,
     name: String,
 }
@@ -31,6 +32,7 @@ struct UserPublic {
 impl From<User> for UserPublic {
     fn from(value: User) -> Self {
         Self {
+            id: value.id,
             email: value.email,
             name: value.name.into_inner(),
         }
@@ -50,7 +52,7 @@ pub struct UserCreate {
 impl From<UserCreate> for laks_db::users::UserCreate {
     fn from(value: UserCreate) -> Self {
         Self {
-            name: UserName::new(value.name).expect("a valid payload with proper username"), // FIXME: get rid of .expect()
+            name: value.name,
             email: value.email,
             password: value.password,
             is_admin: value.is_admin,
@@ -104,10 +106,10 @@ impl From<UserProfileUpdate> for laks_db::users::UserUpdate {
     ),
 )]
 async fn get_current(
-    AuthUser { user_id }: AuthUser,
+    AuthUser { user_id, .. }: AuthUser,
     State(pool): State<DbPool>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::get(&pool, user_id)
+    let user = laks_db::users::get(&pool, &user_id)
         .await
         .map_err(|error| match error {
             sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
@@ -115,7 +117,7 @@ async fn get_current(
                 tracing::error!(%error, "Failed to fetch current user");
                 StatusCode::INTERNAL_SERVER_ERROR
             }
-        })?; // lol, rust, seriously?!
+        })?;
 
     Ok(Json(UserPublic::from(user)))
 }
@@ -134,11 +136,11 @@ async fn get_current(
     ),
 )]
 async fn update_current(
-    AuthUser { user_id }: AuthUser,
+    AuthUser { user_id, .. }: AuthUser,
     State(pool): State<DbPool>,
     Json(payload): Json<UserProfileUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::update(&pool, user_id, &payload.into())
+    let user = laks_db::users::update(&pool, &user_id, &payload.into())
         .await
         .map_err(|error| match error {
             sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
@@ -201,7 +203,7 @@ async fn add(
     path = "/{id}",
     tag = "users",
     params(
-        ("id" = i32, Path, description = "User Id to delete")
+        ("id" = String, Path, description = "User ID")
     ),
     responses(
         (status = 204, description = "User deleted successfully"),
@@ -211,21 +213,17 @@ async fn add(
 )]
 pub async fn delete(
     State(pool): State<DbPool>,
-    Path(id): Path<i32>,
+    Path(id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    match pool {
-        DbPool::Sqlite(pool) => {
-            let result = sqlx::query("DELETE FROM users where id = $1")
-                .bind(id)
-                .execute(&pool)
-                .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            if result.rows_affected() == 0 {
-                Err(StatusCode::NOT_FOUND)
-            } else {
-                Ok(StatusCode::NO_CONTENT)
-            }
-        }
+    let deleted = laks_db::users::delete(&pool, &id).await.map_err(|error| {
+        tracing::error!(%error, "Failed to delete user");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    if deleted {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
     }
 }
 
@@ -235,7 +233,7 @@ pub async fn delete(
     path = "/{id}",
     tag = "users",
     params(
-        ("id" = i32, Path, description = "User Id")
+        ("id" = String, Path, description = "User ID")
     ),
     responses(
         (status = 200, description = "Found user"),
@@ -244,9 +242,9 @@ pub async fn delete(
 )]
 async fn get(
     State(pool): State<DbPool>,
-    Path(id): Path<i32>,
+    Path(id): Path<String>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::get(&pool, id)
+    let user = laks_db::users::get(&pool, &id)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
 
@@ -260,7 +258,7 @@ async fn get(
     tag = "users",
     request_body = UserUpdate,
     params(
-        ("id" = i32, Path, description = "User Id")
+        ("id" = String, Path, description = "User ID")
     ),
     responses(
         (status = 500, description = "Internal server error")
@@ -268,10 +266,10 @@ async fn get(
 )]
 async fn update(
     State(pool): State<DbPool>,
-    Path(id): Path<i32>,
+    Path(id): Path<String>,
     Json(payload): Json<UserUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::update(&pool, id, &payload.into())
+    let user = laks_db::users::update(&pool, &id, &payload.into())
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 

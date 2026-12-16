@@ -1,7 +1,13 @@
-use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+    response::IntoResponse,
+};
+use chrono::{Duration, Utc};
 use cookie::time::SignedDuration;
 use laks_appstate::AppState;
-use laks_auth::{jwt::JwtService, password::verify_password};
+use laks_auth::password::verify_password;
 use laks_common::{email_address::EmailAddress, user_name::UserName};
 use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
@@ -118,7 +124,7 @@ pub struct ResetPasswordRequest {
 pub async fn login(
     cookies: Cookies,
     State(pool): State<DbPool>,
-    State(jwt): State<JwtService>,
+    headers: HeaderMap,
     Json(payload): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, StatusCode> {
     let user = laks_db::users::get_auth_credentials_by_email(&pool, &payload.email)
@@ -132,16 +138,24 @@ pub async fn login(
         return Err(StatusCode::UNAUTHORIZED);
     }
 
-    let access_token = jwt
-        .create_token_with_auth_version(
-            user.id,
-            user.auth_version,
-            AUTH_COOKIE_MAX_AGE.whole_seconds(),
-        )
-        .map_err(|error| {
-            tracing::error!(%error, "Failed to create authentication token");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let access_token = hex::encode(rand::random::<[u8; 32]>());
+    let expires_at = Utc::now() + Duration::hours(24);
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok());
+    laks_db::users::create_session(
+        &pool,
+        &user.user_id,
+        &access_token,
+        expires_at,
+        None,
+        user_agent,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "Failed to create authentication session");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     cookies.add(auth_cookie(&access_token, AUTH_COOKIE_MAX_AGE));
 
@@ -151,7 +165,7 @@ pub async fn login(
     }))
 }
 
-/// Logout and revoke all active sessions for the authenticated user.
+/// Logout and revoke the current session.
 #[utoipa::path(
     post,
     path = "/logout",
@@ -163,18 +177,18 @@ pub async fn login(
     ),
 )]
 pub async fn logout(
-    AuthUser { user_id }: AuthUser,
+    AuthUser { session, .. }: AuthUser,
     State(pool): State<DbPool>,
     cookies: Cookies,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let revoked = laks_db::users::revoke_sessions(&pool, user_id)
+    let deleted = laks_db::users::delete_session(&pool, &session.id)
         .await
         .map_err(|error| {
-            tracing::error!(%error, "Failed to revoke authentication sessions");
+            tracing::error!(%error, "Failed to delete authentication session");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
 
-    if !revoked {
+    if !deleted {
         return Err(StatusCode::UNAUTHORIZED);
     }
 
@@ -193,21 +207,8 @@ pub async fn logout(
         (status = 500, description = "Internal server error")
     ),
 )]
-async fn me(
-    AuthUser { user_id }: AuthUser,
-    State(pool): State<DbPool>,
-) -> Result<Json<IdentityResponse>, StatusCode> {
-    let user = laks_db::users::get(&pool, user_id)
-        .await
-        .map_err(|error| match error {
-            sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
-            error => {
-                tracing::error!(%error, "Failed to fetch authenticated identity");
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
-        })?;
-
-    Ok(Json(IdentityResponse::from(user)))
+async fn me(AuthUser { user, .. }: AuthUser) -> Json<IdentityResponse> {
+    Json(IdentityResponse::from(user))
 }
 
 #[utoipa::path(
@@ -338,13 +339,13 @@ async fn register(
     ),
 )]
 async fn change_password(
-    AuthUser { user_id }: AuthUser,
+    AuthUser { user_id, .. }: AuthUser,
     State(pool): State<DbPool>,
     Json(payload): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, StatusCode> {
     match crate::identity_service::change_password(
         &pool,
-        user_id,
+        &user_id,
         &payload.current_password,
         &payload.new_password,
     )

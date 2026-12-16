@@ -107,7 +107,6 @@ background = false
 on_change_strategy = "kill_then_restart"
 # kill = ["pkill", "-TERM", "-P"]
 scroll_anchor = "auto"
-env = { LAKS_JWT_SECRET = "a-development-secret-that-is-long-enough" }
 
 # This parameterized job runs the example of your choice, as soon
 # as the code compiles.
