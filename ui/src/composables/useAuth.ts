@@ -5,7 +5,7 @@ const isAuthenticated = ref<boolean | null>(null);
 
 export async function refreshAuthStatus() {
   try {
-    await api('/api/v1/auth/status');
+    await api('/api/v1/identity/me');
     isAuthenticated.value = true;
   } catch {
     isAuthenticated.value = false;
@@ -19,7 +19,7 @@ export function useAuth() {
   async function logout() {
     isLoggingOut.value = true;
     try {
-      await api('/api/v1/auth/logout', { method: 'POST' });
+      await api('/api/v1/identity/logout', { method: 'POST' });
       isAuthenticated.value = false;
     } finally {
       isLoggingOut.value = false;

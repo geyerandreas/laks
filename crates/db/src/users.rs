@@ -14,6 +14,14 @@ pub struct User {
     pub name: UserName,
     pub password_hash: String,
     pub is_admin: bool,
+    pub auth_version: i64,
+}
+
+#[derive(Debug, FromRow)]
+pub struct AuthCredentials {
+    pub id: i32,
+    pub password_hash: String,
+    pub auth_version: i64,
 }
 
 #[derive(Debug)]
@@ -49,6 +57,109 @@ pub async fn get(pool: &DbPool, id: i32) -> Result<User, Error> {
                 .bind(id)
                 .fetch_one(pool)
                 .await
+        }
+    }
+}
+
+/// Fetch authentication credentials for the account with the given email address.
+///
+/// # Errors
+/// Returns an error if the database query fails.
+pub async fn get_auth_credentials_by_email(
+    pool: &DbPool,
+    email: &str,
+) -> Result<Option<AuthCredentials>, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, AuthCredentials>(
+                "SELECT id, password_hash, auth_version FROM users WHERE email = $1",
+            )
+            .bind(email)
+            .fetch_optional(pool)
+            .await
+        }
+    }
+}
+
+/// Fetch authentication credentials for the account with the given ID.
+///
+/// # Errors
+/// Returns an error if the database query fails.
+pub async fn get_auth_credentials_by_id(
+    pool: &DbPool,
+    id: i32,
+) -> Result<Option<AuthCredentials>, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, AuthCredentials>(
+                "SELECT id, password_hash, auth_version FROM users WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+        }
+    }
+}
+
+/// Replace the stored password hash for the account with the given ID.
+///
+/// Returns `false` if the account is missing or its password hash has changed.
+///
+/// # Errors
+/// Returns an error if the database update fails.
+pub async fn update_password_hash(
+    pool: &DbPool,
+    id: i32,
+    current_password_hash: &str,
+    password_hash: &str,
+) -> Result<bool, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            let result = sqlx::query(
+                "UPDATE users
+                 SET password_hash = $1, auth_version = auth_version + 1
+                 WHERE id = $2 AND password_hash = $3",
+            )
+            .bind(password_hash)
+            .bind(id)
+            .bind(current_password_hash)
+            .execute(pool)
+            .await?;
+
+            Ok(result.rows_affected() > 0)
+        }
+    }
+}
+
+/// Return the current authentication version for a user.
+///
+/// # Errors
+/// Returns an error if the database query fails.
+pub async fn get_auth_version(pool: &DbPool, id: i32) -> Result<Option<i64>, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query_scalar("SELECT auth_version FROM users WHERE id = $1")
+                .bind(id)
+                .fetch_optional(pool)
+                .await
+        }
+    }
+}
+
+/// Revoke all active sessions for the user by advancing their authentication version.
+///
+/// # Errors
+/// Returns an error if the database update fails.
+pub async fn revoke_sessions(pool: &DbPool, id: i32) -> Result<bool, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            let result =
+                sqlx::query("UPDATE users SET auth_version = auth_version + 1 WHERE id = $1")
+                    .bind(id)
+                    .execute(pool)
+                    .await?;
+
+            Ok(result.rows_affected() > 0)
         }
     }
 }

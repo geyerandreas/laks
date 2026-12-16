@@ -18,9 +18,9 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::AppState;
-mod auth;
 mod error;
 mod health;
+mod identity;
 mod registry;
 mod user;
 
@@ -28,7 +28,7 @@ pub fn create_router(state: AppState) -> Router {
     let api_router: OpenApiRouter<AppState> = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1/health", health::create_routes())
         .nest("/api/v1/users", user::create_routes())
-        .nest("/api/v1/auth", auth::create_routes())
+        .nest("/api/v1/identity", identity::create_routes())
         .nest("/api/v1/registry", registry::create_routes())
         .route("/packages/{project}/{filename}", get(download_package))
         .layer(CookieManagerLayer::new())

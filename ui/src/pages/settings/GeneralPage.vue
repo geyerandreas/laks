@@ -4,13 +4,24 @@ import {
   useUpdateUserProfile,
   type Profile,
 } from '@/composables/useUserProfile';
-import { reactive, watch } from 'vue';
+import { api } from '@/api';
+import { computed, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 const toast = useToast();
+const router = useRouter();
 
 const profile = reactive<Profile>({ name: '', email: '' });
 
 const password = reactive({ current: '', next: '', confirmation: '' });
+const passwordChangePending = ref(false);
+const canChangePassword = computed(
+  () =>
+    password.current.length > 0 &&
+    password.next.length >= 8 &&
+    password.next === password.confirmation &&
+    !passwordChangePending.value,
+);
 
 const { data, isFetching, error } = useUserProfile();
 
@@ -41,6 +52,55 @@ const saveProfile = async () => {
       description: 'An error occurred while updating your profile.',
       color: 'error',
     });
+  }
+};
+
+const changePassword = async () => {
+  if (!canChangePassword.value) return;
+
+  passwordChangePending.value = true;
+  try {
+    await api('/api/v1/identity/change-password', {
+      method: 'POST',
+      body: {
+        currentPassword: password.current,
+        newPassword: password.next,
+      },
+    });
+
+    password.current = '';
+    password.next = '';
+    password.confirmation = '';
+    toast.add({
+      title: 'Password updated',
+      description: 'Sign in again to continue. Other sessions were signed out.',
+      color: 'success',
+    });
+    await router.push('/login');
+  } catch (error: unknown) {
+    const status =
+      typeof error === 'object' &&
+      error !== null &&
+      'response' in error &&
+      typeof error.response === 'object' &&
+      error.response !== null &&
+      'status' in error.response &&
+      typeof error.response.status === 'number'
+        ? error.response.status
+        : undefined;
+
+    toast.add({
+      title: 'Failed to update password',
+      description:
+        status === 401
+          ? 'The current password is incorrect.'
+          : status === 400
+            ? 'The new password must be at least 8 characters.'
+            : 'An error occurred while updating your password.',
+      color: 'error',
+    });
+  } finally {
+    passwordChangePending.value = false;
   }
 };
 </script>
@@ -135,7 +195,12 @@ const saveProfile = async () => {
               autocomplete="new-password"
             />
           </UFormField>
-          <UButton label="Update password" disabled />
+          <UButton
+            label="Update password"
+            :loading="passwordChangePending"
+            :disabled="!canChangePassword"
+            @click="changePassword"
+          />
         </div>
       </UCard>
 

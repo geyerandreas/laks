@@ -16,6 +16,7 @@ describe('authentication navigation', () => {
   it('redirects unauthenticated users to login and permits registration', async () => {
     api.mockRejectedValue(new Error('unauthorized'));
     await router.push('/settings/users');
+    expect(api).toHaveBeenCalledWith('/api/v1/identity/me');
     expect(router.currentRoute.value.path).toBe('/login');
     expect(useAuth().isAuthenticated.value).toBe(false);
     await router.push('/register');
@@ -25,6 +26,7 @@ describe('authentication navigation', () => {
   it('redirects authenticated users away from login and resolves settings and dashboard', async () => {
     api.mockResolvedValue({});
     await router.push('/login');
+    expect(api).toHaveBeenCalledWith('/api/v1/identity/me');
     expect(router.currentRoute.value.path).toBe('/');
     expect(useAuth().isAuthenticated.value).toBe(true);
     await router.push('/settings');
@@ -38,7 +40,9 @@ describe('authentication navigation', () => {
     const auth = useAuth();
     await auth.refreshAuthStatus();
     await auth.logout();
-    expect(api).toHaveBeenCalledWith('/api/v1/auth/logout', { method: 'POST' });
+    expect(api).toHaveBeenCalledWith('/api/v1/identity/logout', {
+      method: 'POST',
+    });
     expect(auth.isAuthenticated.value).toBe(false);
     expect(auth.isLoggingOut.value).toBe(false);
   });
