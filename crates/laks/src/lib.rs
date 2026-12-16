@@ -16,11 +16,11 @@ use laks_auth::jwt::JwtService;
 use laks_db::users::{User, UserCreate, create};
 use laks_settings::{
     cli::ResolvedSettings,
+    database::DbPool,
     log::{Log, LogFormat},
     setup::Setup,
 };
 use laks_storage::file::FileStorage;
-use sqlx::SqlitePool;
 use tracing::{error, info, trace};
 use tracing_subscriber::fmt::format;
 
@@ -40,27 +40,22 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
 
     let storage = init_storage(&settings);
 
-    let connection_string = match &settings.settings.database {
-        laks_settings::DatabaseConfig::Sqlite(sqlite_config) => {
-            info!("Using SQLite database at {}", sqlite_config.path.display());
-            sqlite_config.connection_string()
-        }
-    };
-
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .connect(&connection_string)
+    let db_pool = settings
+        .settings
+        .database
+        .connect()
         .await
         .expect("successful database connect");
 
-    laks_db::migrate(&pool)
+    laks_db::migrate(&db_pool)
         .await
         .expect("successful database migration");
 
-    if laks_db::users::no_user_exists(&pool)
+    if laks_db::users::no_user_exists(&db_pool)
         .await
         .expect("users table should be searchable")
     {
-        let _ = add_initial_admin_account(&pool, settings.settings.setup)
+        let _ = add_initial_admin_account(&db_pool, settings.settings.setup)
             .await
             .expect("initial admin account should be created");
     }
@@ -68,7 +63,11 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
     let jwt_secret = std::env::var("LAKS_JWT_SECRET").expect("LAKS_JWT_SECRET must be set");
     let jwt = JwtService::new(jwt_secret);
 
-    let app = routes::create_router(AppState { pool, jwt, storage });
+    let app = routes::create_router(AppState {
+        pool: db_pool,
+        jwt,
+        storage,
+    });
 
     let listener = match listener {
         Some(listener) => listener,
@@ -144,9 +143,6 @@ fn init_storage(settings: &ResolvedSettings) -> FileStorage {
         .expect("the file storage should be created successfully")
 }
 
-pub async fn add_initial_admin_account(
-    pool: &SqlitePool,
-    user: Setup,
-) -> laks_db::error::Result<User> {
+pub async fn add_initial_admin_account(pool: &DbPool, user: Setup) -> laks_db::error::Result<User> {
     create(pool, &UserCreate::from(user)).await
 }

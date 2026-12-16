@@ -3,8 +3,9 @@ use cookie::time::SignedDuration;
 use laks_appstate::AppState;
 use laks_auth::{jwt::JwtService, password::verify_password};
 use laks_common::{email_address::EmailAddress, user_name::UserName};
+use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
-use sqlx::{SqlitePool, prelude::FromRow};
+use sqlx::prelude::FromRow;
 use tower_cookies::{Cookie, Cookies};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -75,18 +76,20 @@ impl From<laks_db::users::User> for RegisterResponse {
 )]
 pub async fn login(
     cookies: Cookies,
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     State(jwt): State<JwtService>,
     Json(payload): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, StatusCode> {
-    let user =
-        sqlx::query_as::<_, LoginUser>("SELECT id, password_hash FROM users WHERE email = $1")
-            .bind(payload.email)
-            .fetch_optional(&pool)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-
+    let user = match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, LoginUser>("SELECT id, password_hash FROM users WHERE email = $1")
+                .bind(payload.email)
+                .fetch_optional(&pool)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .ok_or(StatusCode::UNAUTHORIZED)?
+        }
+    };
     if !verify_password(&payload.password, &user.password_hash) {
         return Err(StatusCode::UNAUTHORIZED);
     }
@@ -156,7 +159,7 @@ pub async fn status(cookies: Cookies, State(jwt): State<JwtService>) -> StatusCo
     ),
 )]
 async fn register(
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     Json(payload): Json<Register>,
 ) -> Result<(StatusCode, Json<RegisterResponse>), StatusCode> {
     laks_db::users::create(

@@ -5,8 +5,8 @@ use laks_appstate::AppState;
 use laks_common::email_address::EmailAddress;
 use laks_common::user_name::UserName;
 use laks_db::users::User;
+use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -105,7 +105,7 @@ impl From<UserProfileUpdate> for laks_db::users::UserUpdate {
 )]
 async fn get_current(
     AuthUser { user_id }: AuthUser,
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
 ) -> Result<Json<UserPublic>, StatusCode> {
     let user = laks_db::users::get(&pool, user_id)
         .await
@@ -135,7 +135,7 @@ async fn get_current(
 )]
 async fn update_current(
     AuthUser { user_id }: AuthUser,
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     Json(payload): Json<UserProfileUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {
     let user = laks_db::users::update(&pool, user_id, &payload.into())
@@ -162,7 +162,7 @@ async fn update_current(
         (status = 500, description = "Internal server error"),
     ),
 )]
-async fn list_users(State(pool): State<SqlitePool>) -> Result<Json<Vec<UserPublic>>, StatusCode> {
+async fn list_users(State(pool): State<DbPool>) -> Result<Json<Vec<UserPublic>>, StatusCode> {
     let users = laks_db::users::get_all(&pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -182,7 +182,7 @@ async fn list_users(State(pool): State<SqlitePool>) -> Result<Json<Vec<UserPubli
     ),
 )]
 async fn add(
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     Json(payload): Json<UserCreate>,
 ) -> Result<(StatusCode, Json<UserPublic>), StatusCode> {
     let user = laks_db::users::UserCreate::from(payload);
@@ -210,19 +210,22 @@ async fn add(
     ),
 )]
 pub async fn delete(
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     Path(id): Path<i32>,
 ) -> Result<StatusCode, StatusCode> {
-    let result = sqlx::query("DELETE FROM users where id = $1")
-        .bind(id)
-        .execute(&pool)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    if result.rows_affected() == 0 {
-        Err(StatusCode::NOT_FOUND)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
+    match pool {
+        DbPool::Sqlite(pool) => {
+            let result = sqlx::query("DELETE FROM users where id = $1")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            if result.rows_affected() == 0 {
+                Err(StatusCode::NOT_FOUND)
+            } else {
+                Ok(StatusCode::NO_CONTENT)
+            }
+        }
     }
 }
 
@@ -240,7 +243,7 @@ pub async fn delete(
     ),
 )]
 async fn get(
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     Path(id): Path<i32>,
 ) -> Result<Json<UserPublic>, StatusCode> {
     let user = laks_db::users::get(&pool, id)
@@ -264,7 +267,7 @@ async fn get(
     ),
 )]
 async fn update(
-    State(pool): State<SqlitePool>,
+    State(pool): State<DbPool>,
     Path(id): Path<i32>,
     Json(payload): Json<UserUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {

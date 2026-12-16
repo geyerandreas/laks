@@ -1,9 +1,6 @@
 use laks::run_server;
-#[cfg(debug_assertions)]
-use laks_settings::cli::ResolvedSettings;
 use laks_settings::cli::{CliResult, parse_cli};
-#[cfg(debug_assertions)]
-use sqlx::SqlitePool;
+use laks_settings::{cli::ResolvedSettings, database::DbPool};
 
 pub mod packages;
 
@@ -22,16 +19,12 @@ async fn main() {
 
 #[cfg(debug_assertions)]
 async fn seed_database(resolved: ResolvedSettings, count: usize) {
-    let connection_string = match &resolved.settings.database {
-        laks_settings::DatabaseConfig::Sqlite(sqlite_config) => sqlite_config.connection_string(),
-    };
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .connect(&connection_string)
+    let pool = resolved
+        .settings
+        .database
+        .connect()
         .await
-        .unwrap_or_else(|error| {
-            eprintln!("Error connecting to database: {error}");
-            std::process::exit(1);
-        });
+        .expect("successful database connect");
 
     laks_db::migrate(&pool).await.unwrap_or_else(|error| {
         eprintln!("Error running database migrations: {error}");
@@ -168,18 +161,20 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
 
 #[cfg(debug_assertions)]
 async fn seed_file_downloads(
-    pool: &SqlitePool,
+    pool: &DbPool,
     file_id: i32,
     download_count: i64,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query(
+            "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
          VALUES ($1, DATE('now'), $2)
          ON CONFLICT(file_id, download_date) DO NOTHING",
-    )
-    .bind(file_id)
-    .bind(download_count)
-    .execute(pool)
-    .await
-    .map(|_| ())
+        )
+        .bind(file_id)
+        .bind(download_count)
+        .execute(pool)
+        .await
+        .map(|_| ()),
+    }
 }

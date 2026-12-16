@@ -1,7 +1,8 @@
 use crate::error::{ProjectDatabaseError, Result};
 use laks_common::NormalizedName;
+use laks_settings::database::DbPool;
 use serde::Serialize;
-use sqlx::{SqlitePool, prelude::FromRow};
+use sqlx::prelude::FromRow;
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct Package {
@@ -69,25 +70,28 @@ impl PackageFile {
 }
 
 pub async fn get_package(
-    pool: &SqlitePool,
+    pool: &DbPool,
     package_name: &NormalizedName,
 ) -> Result<Package, ProjectDatabaseError> {
-    sqlx::query_as::<_, Package>(
-        "SELECT id, package_name AS name, normalized_name, created_at, updated_at
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query_as::<_, Package>(
+            "SELECT id, package_name AS name, normalized_name, created_at, updated_at
          FROM packages WHERE normalized_name = $1",
-    )
-    .bind(&package_name)
-    .fetch_one(pool)
-    .await
-    .map_err(|_| ProjectDatabaseError::ProjectNotFound(package_name.into()))
+        )
+        .bind(&package_name)
+        .fetch_one(pool)
+        .await
+        .map_err(|_| ProjectDatabaseError::ProjectNotFound(package_name.into())),
+    }
 }
 
 pub async fn get_package_files(
-    pool: &SqlitePool,
+    pool: &DbPool,
     package_id: i32,
 ) -> Result<Vec<PackageFile>, ProjectDatabaseError> {
-    sqlx::query_as(
-        "SELECT rf.id, rf.release_id, rf.file_name AS filename,
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query_as(
+            "SELECT rf.id, rf.release_id, rf.file_name AS filename,
                 rf.package_type, rf.python_version, rf.abi_tag, rf.platform_tag,
                 rf.size_bytes, rf.sha256_digest, rf.sha256_digest AS sha256_hash,
                 rf.md5_digest, rf.storage_path, rf.storage_path AS file_path,
@@ -97,25 +101,31 @@ pub async fn get_package_files(
          JOIN releases r ON r.id = rf.release_id
          WHERE r.package_id = $1
          ORDER BY rf.file_name",
-    )
-    .bind(package_id)
-    .fetch_all(pool)
-    .await
-    .map_err(|_| ProjectDatabaseError::NoPackageFilesFound)
-}
-
-pub async fn get_packages(pool: &SqlitePool) -> Result<Vec<String>, ProjectDatabaseError> {
-    sqlx::query_scalar("SELECT package_name FROM packages ORDER BY package_name ASC")
+        )
+        .bind(package_id)
         .fetch_all(pool)
         .await
-        .map_err(|_| ProjectDatabaseError::NoPackagesFound)
+        .map_err(|_| ProjectDatabaseError::NoPackageFilesFound),
+    }
+}
+
+pub async fn get_packages(pool: &DbPool) -> Result<Vec<String>, ProjectDatabaseError> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query_scalar("SELECT package_name FROM packages ORDER BY package_name ASC")
+                .fetch_all(pool)
+                .await
+                .map_err(|_| ProjectDatabaseError::NoPackagesFound)
+        }
+    }
 }
 
 pub async fn get_package_summaries(
-    pool: &SqlitePool,
+    pool: &DbPool,
 ) -> Result<Vec<PackageSummary>, ProjectDatabaseError> {
-    sqlx::query_as(
-        "SELECT p.package_name AS name,
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query_as(
+            "SELECT p.package_name AS name,
                 (
                     SELECT r.release_version
                     FROM releases r
@@ -141,32 +151,37 @@ pub async fn get_package_summaries(
                 ) AS total_downloads
          FROM packages p
          ORDER BY p.package_name ASC",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|_| ProjectDatabaseError::NoPackagesFound)
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|_| ProjectDatabaseError::NoPackagesFound),
+    }
 }
 
 pub async fn add_package(
-    pool: &SqlitePool,
+    pool: &DbPool,
     package_name: &str,
 ) -> Result<Package, ProjectDatabaseError> {
     let normalized_name = NormalizedName::new(package_name)?;
-    let result = sqlx::query_as(
-        "INSERT INTO packages (package_name, normalized_name)
+    match pool {
+        DbPool::Sqlite(pool) => {
+            let result = sqlx::query_as(
+                "INSERT INTO packages (package_name, normalized_name)
         VALUES ($1, $2)
         ON CONFLICT(normalized_name) DO UPDATE SET package_name = excluded.package_name
         RETURNING id, package_name AS name, normalized_name, created_at, updated_at",
-    )
-    .bind(package_name)
-    .bind(normalized_name.as_str())
-    .fetch_one(pool)
-    .await?;
-    Ok(result)
+            )
+            .bind(package_name)
+            .bind(normalized_name.as_str())
+            .fetch_one(pool)
+            .await?;
+            Ok(result)
+        }
+    }
 }
 
 pub async fn add_release(
-    pool: &SqlitePool,
+    pool: &DbPool,
     package_id: i32,
     version: &str,
     summary: Option<&str>,
@@ -177,8 +192,9 @@ pub async fn add_release(
     license: Option<&str>,
     requires_python: Option<&str>,
 ) -> Result<Release, ProjectDatabaseError> {
-    sqlx::query_as(
-        "INSERT INTO releases
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query_as(
+            "INSERT INTO releases
             (package_id, release_version, summary, description_text,
              description_content_type, author, author_email, license, requires_python)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -191,23 +207,24 @@ pub async fn add_release(
             license = excluded.license,
             requires_python = excluded.requires_python
          RETURNING *",
-    )
-    .bind(package_id)
-    .bind(version)
-    .bind(summary)
-    .bind(description_text)
-    .bind(description_content_type)
-    .bind(author)
-    .bind(author_email)
-    .bind(license)
-    .bind(requires_python)
-    .fetch_one(pool)
-    .await
-    .map_err(ProjectDatabaseError::from)
+        )
+        .bind(package_id)
+        .bind(version)
+        .bind(summary)
+        .bind(description_text)
+        .bind(description_content_type)
+        .bind(author)
+        .bind(author_email)
+        .bind(license)
+        .bind(requires_python)
+        .fetch_one(pool)
+        .await
+        .map_err(ProjectDatabaseError::from),
+    }
 }
 
 pub async fn add_release_file(
-    pool: &SqlitePool,
+    pool: &DbPool,
     release_id: i32,
     filename: &str,
     package_type: &str,
@@ -221,8 +238,9 @@ pub async fn add_release_file(
     has_metadata: bool,
     metadata_sha256: Option<&str>,
 ) -> Result<PackageFile, ProjectDatabaseError> {
-    sqlx::query_as(
-        "INSERT INTO release_files
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query_as(
+            "INSERT INTO release_files
             (release_id, file_name, package_type, python_version, abi_tag, platform_tag,
              size_bytes, sha256_digest, md5_digest, storage_path, has_metadata, metadata_sha256)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
@@ -244,26 +262,27 @@ pub async fn add_release_file(
                    storage_path, storage_path AS file_path, has_metadata,
                    metadata_sha256, uploaded_at,
                    NULL AS requires_python",
-    )
-    .bind(release_id)
-    .bind(filename)
-    .bind(package_type)
-    .bind(python_version)
-    .bind(abi_tag)
-    .bind(platform_tag)
-    .bind(size_bytes)
-    .bind(sha256_digest)
-    .bind(md5_digest)
-    .bind(storage_path)
-    .bind(has_metadata)
-    .bind(metadata_sha256)
-    .fetch_one(pool)
-    .await
-    .map_err(ProjectDatabaseError::from)
+        )
+        .bind(release_id)
+        .bind(filename)
+        .bind(package_type)
+        .bind(python_version)
+        .bind(abi_tag)
+        .bind(platform_tag)
+        .bind(size_bytes)
+        .bind(sha256_digest)
+        .bind(md5_digest)
+        .bind(storage_path)
+        .bind(has_metadata)
+        .bind(metadata_sha256)
+        .fetch_one(pool)
+        .await
+        .map_err(ProjectDatabaseError::from),
+    }
 }
 
 pub async fn add_package_file(
-    pool: &SqlitePool,
+    pool: &DbPool,
     package_id: i32,
     filename: &str,
     version: &str,
