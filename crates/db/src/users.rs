@@ -165,7 +165,7 @@ pub async fn create(pool: &DbPool, user: &UserCreate) -> Result<User> {
             let mut transaction = pool.begin().await?;
             let created_user = sqlx::query_as::<_, User>(
                 "INSERT INTO users (id, name, email, email_verified, created_at, updated_at, is_admin)
-                   VALUES ($1, $2, $3, FALSE, NULL, $4, $4, $5)
+                   VALUES ($1, $2, $3, FALSE, $4, $4, $5)
                    RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
             )
             .bind(&user_id)
@@ -373,6 +373,6 @@ pub async fn no_user_exists(pool: &DbPool) -> Result<bool> {
     }
 }
 
-fn random_id() -> String {
-    hex::encode(rand::random::<[u8; 16]>())
+fn random_id() -> Uuid {
+    Uuid::now_v7()
 }
