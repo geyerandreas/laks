@@ -95,7 +95,7 @@ pub async fn get(pool: &DbPool, id: &Uuid) -> Result<User, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
             sqlx::query_as::<_, User>(
-                r#"SELECT id, email, name, email_verified, image, created_at, updated_at, is_admin
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
                    FROM users WHERE id = $1"#,
             )
             .bind(id)
@@ -164,9 +164,9 @@ pub async fn create(pool: &DbPool, user: &UserCreate) -> Result<User> {
         DbPool::Sqlite(pool) => {
             let mut transaction = pool.begin().await?;
             let created_user = sqlx::query_as::<_, User>(
-                "INSERT INTO users (id, name, email, email_verified, image, created_at, updated_at, is_admin)
+                "INSERT INTO users (id, name, email, email_verified, created_at, updated_at, is_admin)
                    VALUES ($1, $2, $3, FALSE, NULL, $4, $4, $5)
-                   RETURNING id, email, name, email_verified, image, created_at, updated_at, is_admin",
+                   RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
             )
             .bind(&user_id)
             .bind(&user.name)
@@ -309,7 +309,7 @@ pub async fn get_all(pool: &DbPool) -> Result<Vec<User>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
             sqlx::query_as::<_, User>(
-                r#"SELECT id, email, name, email_verified, image, created_at, updated_at, is_admin
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
                    FROM users"#,
             )
             .fetch_all(pool)
@@ -332,7 +332,7 @@ pub async fn update(pool: &DbPool, id: &Uuid, user: &UserUpdate) -> Result<User,
                        is_admin = COALESCE($3, is_admin),
                        updated_at = CURRENT_TIMESTAMP
                    WHERE id = $4
-                   RETURNING id, email, name, email_verified, image, created_at, updated_at, is_admin",
+                   RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
             )
             .bind(&user.name)
             .bind(&user.email)
