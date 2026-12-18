@@ -11,6 +11,27 @@ To start the development server you just run
 bacon run-long
 ```
 
+## Locking GitHub Actions
+
+Workflow action versions are tracked in `.github/workflows/actions.lock`. The
+`gh actions-lock` GitHub CLI extension records the verified commit for each
+direct and transitive action used by our workflows, helping detect changed or
+incomplete pins.
+
+Install the extension and update the lockfile after adding a workflow or
+changing an action's `uses:` reference:
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock
+gh actions-lock --verify
+```
+
+Commit `actions.lock` together with the workflow changes. `--verify` checks
+pins against GitHub; `--verify-local` can be used for a network-free check that
+every action reference has a lockfile entry, but does not verify the pins
+themselves.
+
 ## Using custom settings
 
 You can generate custom settings via
