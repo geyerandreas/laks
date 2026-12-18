@@ -15,6 +15,18 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
+export interface CreateTokenRequest {
+  allowedPackages?: string[] | null;
+  /** @format int64 */
+  expiresInDays?: number | null;
+  name: string;
+  scopes: string[];
+}
+
+export type CreatedTokenResponse = TokenResponse & {
+  token: string;
+};
+
 /** @format email */
 export type EmailAddress = string;
 
@@ -55,10 +67,12 @@ export interface Meta {
 }
 
 export interface PackageFileJson {
+  'core-metadata'?: Partial<Record<string, string>> | null;
   filename: string;
   hashes: Partial<Record<string, string>>;
   'requires-python'?: string | null;
   url: string;
+  yanked?: boolean | string | null;
 }
 
 /**
@@ -85,7 +99,26 @@ export interface ProjectDetailsJson {
 
 export interface ProjectDetailsLaksFileJson {
   filename: string;
-  metadata: object;
+  metadata: ProjectMetadata;
+}
+
+export interface ProjectMetadata {
+  author?: string | null;
+  author_email?: string | null;
+  classifiers?: string[] | null;
+  description?: string | null;
+  description_content_type?: string | null;
+  home_page?: string | null;
+  keywords?: string | null;
+  license?: string | null;
+  license_expression?: string | null;
+  maintainer?: string | null;
+  maintainer_email?: string | null;
+  project_urls?: string[] | null;
+  requires_dist?: string[] | null;
+  requires_python?: string | null;
+  summary?: string | null;
+  version: string;
 }
 
 export interface ProjectDetailsLaksJson {
@@ -98,8 +131,12 @@ export interface ProjectItem {
 }
 
 export interface ProjectListJson {
-  meta: VersionMeta;
+  meta: SimpleApiMeta;
   projects: ProjectItem[];
+}
+
+export interface ProvidersResponse {
+  github: boolean;
 }
 
 export interface Register {
@@ -118,20 +155,47 @@ export interface ResetPasswordRequest {
   token: string;
 }
 
+export interface SimpleApiMeta {
+  'api-version': string;
+}
+
 export interface TokenRequest {
   token: string;
 }
 
+export interface TokenResponse {
+  allowedPackages?: string[] | null;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  expiresAt?: string | null;
+  /** @format uuid */
+  id: string;
+  /** @format date-time */
+  lastUsedAt?: string | null;
+  name: string;
+  scopes: string[];
+  tokenPrefix: string;
+}
+
 export interface UploadPayload {
+  /** Optional client-provided Blake2b-256 checksum */
+  blake2_256_digest?: string | null;
   /**
    * The package archive to upload
    * @format binary
    */
   content: File;
+  /** Optional ASCII-armored GPG signature */
+  gpg_signature?: string | null;
+  /** Optional client-provided MD5 checksum */
+  md5_digest?: string | null;
   /** The package name */
   name: string;
   /** Requires python */
   requires_python?: string | null;
+  /** Optional client-provided SHA256 checksum */
+  sha256_digest?: string | null;
   /** The package version */
   version: string;
 }
@@ -157,6 +221,7 @@ export interface UserProfileUpdate {
 
 export interface UserPublic {
   email: EmailAddress;
+  /** @format uuid */
   id: string;
   name: string;
 }
@@ -169,4 +234,9 @@ export interface UserUpdate {
 
 export interface VersionMeta {
   _version: string;
+}
+
+export interface YankReleaseRequest {
+  reason?: string | null;
+  yanked: boolean;
 }

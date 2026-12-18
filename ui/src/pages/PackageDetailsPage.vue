@@ -10,11 +10,19 @@ const metadataSchema = z.object({
   version: z.string(),
   summary: z.string().nullish(),
   description: z.string().nullish(),
+  description_content_type: z.string().nullish(),
   author: z.string().nullish(),
+  author_email: z.string().nullish(),
+  maintainer: z.string().nullish(),
+  maintainer_email: z.string().nullish(),
   license: z.string().nullish(),
   license_expression: z.string().nullish(),
+  home_page: z.string().nullish(),
   requires_python: z.string().nullish(),
   requires_dist: z.array(z.string()).nullish(),
+  keywords: z.string().nullish(),
+  classifiers: z.array(z.string()).nullish(),
+  project_urls: z.array(z.string()).nullish(),
 });
 
 function parseDetails(details: ProjectDetailsLaksJson) {
@@ -31,6 +39,8 @@ const route = useRoute();
 const details = ref<ReturnType<typeof parseDetails> | null>(null);
 const simple = ref<ProjectDetailsJson | null>(null);
 const selectedVersion = ref('');
+const copiedHash = ref<string | null>(null);
+const clipboardError = ref(false);
 const loading = ref(true);
 const error = ref(false);
 
@@ -83,9 +93,70 @@ const metadata = computed(() => releaseFiles.value[0]?.metadata);
 const fileDetails = computed(
   () => new Map(simple.value?.files.map((file) => [file.filename, file])),
 );
+const projectLinks = computed(() =>
+  [
+    ...(metadata.value?.project_urls ?? []).flatMap((projectUrl) => {
+      const separator = projectUrl.indexOf(', ');
+      if (separator <= 0) return [];
+      return [
+        {
+          label: projectUrl.slice(0, separator),
+          rawUrl: projectUrl.slice(separator + 2),
+        },
+      ];
+    }),
+    ...(metadata.value?.home_page
+      ? [{ label: 'Homepage', rawUrl: metadata.value.home_page }]
+      : []),
+  ].flatMap(({ label, rawUrl }) => {
+    try {
+      const url = new URL(rawUrl);
+      return ['http:', 'https:'].includes(url.protocol)
+        ? [{ label, url: url.href }]
+        : [];
+    } catch {
+      return [];
+    }
+  }),
+);
+const keywords = computed(() => {
+  const value = metadata.value?.keywords;
+  return value
+    ? value
+        .split(',')
+        .map((keyword) => keyword.trim())
+        .filter(Boolean)
+    : [];
+});
 
 function downloadUrl(filename: string) {
-  return `${apiBase}/packages/${encodeURIComponent(details.value?.project_name ?? '')}/${encodeURIComponent(filename)}`;
+  const url = fileDetails.value.get(filename)?.url;
+  if (!url) return null;
+
+  try {
+    const base = apiBase || window.location.origin;
+    const projectUrl = new URL(
+      `/api/v1/registry/simple/${encodeURIComponent(details.value?.project_name ?? '')}/`,
+      `${base}/`,
+    );
+    const resolved = new URL(url, projectUrl);
+    return ['http:', 'https:'].includes(resolved.protocol)
+      ? resolved.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function copySha256(hash: string) {
+  try {
+    await navigator.clipboard.writeText(hash);
+    copiedHash.value = hash;
+    clipboardError.value = false;
+  } catch {
+    copiedHash.value = null;
+    clipboardError.value = true;
+  }
 }
 </script>
 
@@ -168,6 +239,14 @@ function downloadUrl(filename: string) {
               >
                 Distribution files
               </h2>
+              <UAlert
+                v-if="clipboardError"
+                color="error"
+                variant="soft"
+                title="Unable to copy SHA256"
+                description="Select and copy the hash manually."
+                class="mb-3"
+              />
               <UCard :ui="{ body: 'p-0 sm:p-0' }">
                 <ul class="divide-y divide-default">
                   <li
@@ -175,8 +254,27 @@ function downloadUrl(filename: string) {
                     :key="file.filename"
                     class="space-y-2 p-4"
                   >
+                    <UBadge
+                      v-if="fileDetails.get(file.filename)?.yanked"
+                      color="error"
+                      variant="subtle"
+                      :aria-label="
+                        typeof fileDetails.get(file.filename)?.yanked ===
+                        'string'
+                          ? `Yanked release: ${fileDetails.get(file.filename)?.yanked}`
+                          : 'Yanked release'
+                      "
+                    >
+                      {{
+                        typeof fileDetails.get(file.filename)?.yanked ===
+                        'string'
+                          ? `Yanked: ${fileDetails.get(file.filename)?.yanked}`
+                          : 'Yanked'
+                      }}
+                    </UBadge>
                     <a
-                      :href="downloadUrl(file.filename)"
+                      v-if="downloadUrl(file.filename)"
+                      :href="downloadUrl(file.filename) ?? undefined"
                       class="inline-flex max-w-full items-start gap-2 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                     >
                       <UIcon
@@ -187,12 +285,39 @@ function downloadUrl(filename: string) {
                       <span class="break-all">{{ file.filename }}</span>
                     </a>
                     <p
-                      v-if="fileDetails.get(file.filename)?.hashes.sha256"
-                      class="break-all text-xs text-muted"
+                      v-else
+                      class="break-all text-sm font-medium text-highlighted"
                     >
-                      SHA256:
-                      {{ fileDetails.get(file.filename)?.hashes.sha256 }}
+                      {{ file.filename }}
                     </p>
+                    <div
+                      v-if="fileDetails.get(file.filename)?.hashes.sha256"
+                      class="flex flex-wrap items-center gap-2 break-all text-xs text-muted"
+                    >
+                      <span>
+                        SHA256:
+                        {{ fileDetails.get(file.filename)?.hashes.sha256 }}
+                      </span>
+                      <UButton
+                        size="xs"
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-copy"
+                        :aria-label="`Copy SHA256 for ${file.filename}`"
+                        @click="
+                          copySha256(
+                            fileDetails.get(file.filename)?.hashes.sha256 ?? '',
+                          )
+                        "
+                      >
+                        {{
+                          copiedHash ===
+                          fileDetails.get(file.filename)?.hashes.sha256
+                            ? 'Copied'
+                            : 'Copy SHA256'
+                        }}
+                      </UButton>
+                    </div>
                     <p
                       v-if="fileDetails.get(file.filename)?.['requires-python']"
                       class="text-xs text-muted"
@@ -224,7 +349,16 @@ function downloadUrl(filename: string) {
                 <div v-if="metadata?.author">
                   <dt class="text-muted">Author</dt>
                   <dd class="mt-1 wrap-break-word text-highlighted">
-                    {{ metadata.author }}
+                    {{ metadata.author
+                    }}<span v-if="metadata.author_email">
+                      ({{ metadata.author_email }})</span
+                    >
+                  </dd>
+                </div>
+                <div v-if="metadata?.maintainer || metadata?.maintainer_email">
+                  <dt class="text-muted">Maintainer</dt>
+                  <dd class="mt-1 wrap-break-word text-highlighted">
+                    {{ metadata.maintainer || metadata.maintainer_email }}
                   </dd>
                 </div>
                 <div v-if="metadata?.license_expression || metadata?.license">
@@ -247,13 +381,62 @@ function downloadUrl(filename: string) {
                     </ul>
                   </dd>
                 </div>
+                <div v-if="projectLinks.length">
+                  <dt class="text-muted">Project links</dt>
+                  <dd class="mt-1">
+                    <ul class="space-y-1">
+                      <li v-for="link in projectLinks" :key="link.label">
+                        <a
+                          :href="link.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="text-primary hover:underline"
+                        >
+                          {{ link.label }}
+                        </a>
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
+                <div v-if="keywords.length">
+                  <dt class="text-muted">Keywords</dt>
+                  <dd class="mt-1 flex flex-wrap gap-1">
+                    <UBadge
+                      v-for="keyword in keywords"
+                      :key="keyword"
+                      color="neutral"
+                      variant="subtle"
+                    >
+                      {{ keyword }}
+                    </UBadge>
+                  </dd>
+                </div>
+                <div v-if="metadata?.classifiers?.length">
+                  <dt class="text-muted">Classifiers</dt>
+                  <dd class="mt-1">
+                    <ul class="space-y-1">
+                      <li
+                        v-for="classifier in metadata.classifiers"
+                        :key="classifier"
+                        class="wrap-break-word text-highlighted"
+                      >
+                        {{ classifier }}
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
                 <div
                   v-if="
                     !metadata?.requires_python &&
                     !metadata?.author &&
+                    !metadata?.maintainer &&
+                    !metadata?.maintainer_email &&
                     !metadata?.license_expression &&
                     !metadata?.license &&
-                    !metadata?.requires_dist?.length
+                    !metadata?.requires_dist?.length &&
+                    !projectLinks.length &&
+                    !keywords.length &&
+                    !metadata?.classifiers?.length
                   "
                   class="text-muted"
                 >
