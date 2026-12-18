@@ -1,0 +1,11 @@
+backend:
+  - changed-files:
+      - any-glob-to-any-file: 'crates/**'
+
+frontend:
+  - changed-files:
+      - any-glob-to-any-file: 'ui/**'
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: 'docs/**'
