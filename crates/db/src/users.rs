@@ -35,7 +35,7 @@ pub struct Session {
 pub struct Account {
     pub id: Uuid,
     pub user_id: Uuid,
-    pub account_id: Uuid,
+    pub account_id: String,
     pub provider_id: String,
     pub access_token: Option<String>,
     pub refresh_token: Option<String>,
@@ -63,6 +63,12 @@ pub struct AuthCredentials {
     pub user_id: Uuid,
     pub account_id: Uuid,
     pub password_hash: String,
+}
+
+#[derive(Debug)]
+pub enum OAuthUser {
+    Authenticated(User),
+    EmailInUse,
 }
 
 #[derive(Debug)]
@@ -148,6 +154,95 @@ pub async fn get_auth_credentials_by_id(
             .await
         }
     }
+}
+
+/// Find or create a GitHub-backed user without linking by email.
+///
+/// # Errors
+/// Returns an error if a database operation fails.
+pub async fn get_or_create_oauth_user(
+    pool: &DbPool,
+    provider_id: &str,
+    provider_account_id: &str,
+    email: &EmailAddress,
+    name: &UserName,
+) -> Result<OAuthUser, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            if let Some(user) =
+                get_user_by_provider_account(pool, provider_id, provider_account_id).await?
+            {
+                return Ok(OAuthUser::Authenticated(user));
+            }
+
+            let mut transaction = pool.begin().await?;
+            let user_id = random_id();
+            let user = sqlx::query_as::<_, User>(
+                "INSERT INTO users
+                 (id, name, email, email_verified, created_at, updated_at)
+                 VALUES ($1, $2, $3, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                 ON CONFLICT(email) DO NOTHING
+                 RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
+            )
+            .bind(user_id)
+            .bind(name)
+            .bind(email)
+            .fetch_optional(&mut *transaction)
+            .await?;
+
+            let Some(user) = user else {
+                transaction.rollback().await?;
+                return Ok(OAuthUser::EmailInUse);
+            };
+
+            let account_id = random_id();
+            let account_insert = sqlx::query(
+                "INSERT INTO accounts
+                 (id, user_id, account_id, provider_id, created_at, updated_at)
+                 VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                 ON CONFLICT(provider_id, account_id) DO NOTHING",
+            )
+            .bind(account_id)
+            .bind(user.id)
+            .bind(provider_account_id)
+            .bind(provider_id)
+            .execute(&mut *transaction)
+            .await?;
+
+            if account_insert.rows_affected() == 0 {
+                transaction.rollback().await?;
+                return get_user_by_provider_account(pool, provider_id, provider_account_id)
+                    .await?
+                    .map(OAuthUser::Authenticated)
+                    .ok_or_else(|| {
+                        Error::Protocol(
+                            "OAuth account appeared concurrently but could not be fetched"
+                                .to_owned(),
+                        )
+                    });
+            }
+
+            transaction.commit().await?;
+            Ok(OAuthUser::Authenticated(user))
+        }
+    }
+}
+
+async fn get_user_by_provider_account(
+    pool: &sqlx::SqlitePool,
+    provider_id: &str,
+    provider_account_id: &str,
+) -> Result<Option<User>, Error> {
+    sqlx::query_as::<_, User>(
+        "SELECT u.id, u.email, u.name, u.email_verified, u.created_at, u.updated_at, u.is_admin
+         FROM users AS u
+         JOIN accounts AS a ON a.user_id = u.id
+         WHERE a.provider_id = $1 AND a.account_id = $2",
+    )
+    .bind(provider_id)
+    .bind(provider_account_id)
+    .fetch_optional(pool)
+    .await
 }
 
 /// Insert a user and their credential account atomically.
@@ -375,4 +470,51 @@ pub async fn no_user_exists(pool: &DbPool) -> Result<bool> {
 
 fn random_id() -> Uuid {
     Uuid::now_v7()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+    use std::str::FromStr;
+
+    #[tokio::test]
+    async fn oauth_account_is_reused_and_email_collision_is_not_linked()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let sqlite_pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await?;
+        let pool = DbPool::Sqlite(sqlite_pool);
+        crate::migrate(&pool).await?;
+
+        let email = EmailAddress::from_str("oauth@example.com")?;
+        let name = UserName::new("GitHub User")?;
+        let first = get_or_create_oauth_user(&pool, "github", "123", &email, &name).await?;
+        let first_user = match first {
+            OAuthUser::Authenticated(user) => user,
+            OAuthUser::EmailInUse => {
+                return Err(std::io::Error::other("unexpected email conflict").into());
+            }
+        };
+
+        let changed_email = EmailAddress::from_str("changed@example.com")?;
+        let repeated =
+            get_or_create_oauth_user(&pool, "github", "123", &changed_email, &name).await?;
+        let repeated_user = match repeated {
+            OAuthUser::Authenticated(user) => user,
+            OAuthUser::EmailInUse => {
+                return Err(
+                    std::io::Error::other("existing provider account was not found").into(),
+                );
+            }
+        };
+        assert_eq!(first_user.id, repeated_user.id);
+
+        let conflicting_email =
+            get_or_create_oauth_user(&pool, "github", "456", &email, &name).await?;
+        assert!(matches!(conflicting_email, OAuthUser::EmailInUse));
+
+        Ok(())
+    }
 }

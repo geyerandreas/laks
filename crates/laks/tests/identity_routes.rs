@@ -9,6 +9,7 @@ use laks_settings::{DatabaseConfig, database::SqliteConfig, settings::Settings};
 struct HttpResponse {
     status: u16,
     headers: String,
+    body: String,
 }
 
 async fn request(
@@ -40,7 +41,7 @@ async fn request(
         stream
             .read_to_string(&mut response)
             .expect("read HTTP response");
-        let (head, _) = response
+        let (head, body) = response
             .split_once("\r\n\r\n")
             .expect("HTTP response headers");
         let mut lines = head.lines();
@@ -53,10 +54,18 @@ async fn request(
         HttpResponse {
             status,
             headers: lines.collect::<Vec<_>>().join("\n"),
+            body: body.to_owned(),
         }
     })
     .await
     .expect("HTTP request task")
+}
+
+fn response_header<'a>(response: &'a HttpResponse, name: &str) -> Option<&'a str> {
+    response.headers.lines().find_map(|line| {
+        let (header, value) = line.split_once(':')?;
+        header.eq_ignore_ascii_case(name).then_some(value.trim())
+    })
 }
 
 fn auth_cookie(response: &HttpResponse) -> String {
@@ -85,12 +94,40 @@ async fn identity_routes_support_authentication_and_password_change() {
         path: temp_dir.path().join("laks.sqlite"),
     });
     settings.registry = settings.registry.with_base_directory(temp_dir.path());
+    settings.oauth2.enabled = true;
+    settings.oauth2.client_id = Some("github-client".to_owned());
+    settings.oauth2.client_secret = Some("github-secret".to_owned());
+    settings.oauth2.redirect_uri =
+        Some("http://localhost:3000/api/v1/identity/github/callback".to_owned());
 
     let server = tokio::spawn(laks::run_server_with_listener(
         laks_settings::cli::ResolvedSettings { settings },
         listener,
     ));
     let address = address.to_string();
+
+    let providers = request(
+        address.clone(),
+        "GET",
+        "/api/v1/identity/providers",
+        "",
+        None,
+    )
+    .await;
+    assert_eq!(providers.status, 200);
+    assert!(providers.body.contains("\"github\":true"));
+
+    let github_login = request(address.clone(), "GET", "/api/v1/identity/github", "", None).await;
+    assert_eq!(github_login.status, 303);
+    assert!(
+        response_header(&github_login, "location").is_some_and(
+            |location| location.starts_with("https://github.com/login/oauth/authorize?")
+        )
+    );
+    assert!(
+        response_header(&github_login, "set-cookie")
+            .is_some_and(|cookie| cookie.starts_with("github_oauth_state="))
+    );
 
     let unauthenticated_me = request(address.clone(), "GET", "/api/v1/identity/me", "", None).await;
     assert_eq!(unauthenticated_me.status, 401);
