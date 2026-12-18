@@ -1,7 +1,13 @@
 # laks
 
+**laks** (pronounced [lɑɡ̊s])
+
 [![image](https://img.shields.io/pypi/l/ruff.svg)](https://github.com/astral-sh/ruff/blob/main/LICENSE)
 [![CI](https://github.com/geyerandreas/laks/actions/workflows/ci.yml/badge.svg)](https://github.com/geyerandreas/laks/actions/workflows/ci.yml)
+
+## Features
+
+tba
 
 ## Getting Started
 
@@ -11,7 +17,13 @@ To start the development server you just run
 bacon run-long
 ```
 
-## Using custom settings
+## Usage
+
+tba
+
+## Configuration
+
+### Custom settings
 
 You can generate custom settings via
 
@@ -26,7 +38,7 @@ To use this while developing, run the following:
 bacon run-long -- -c laks.toml
 ```
 
-## GitHub sign-in
+### GitHub sign-in
 
 GitHub sign-in uses OAuth 2.0 authorization-code flow (GitHub does not provide
 an OIDC ID token for this flow). Configure a GitHub OAuth App with a callback
@@ -49,3 +61,11 @@ For local UI development, register
 `http://localhost:3000/api/v1/identity/github/callback` as the callback URL so
 the Vite `/api` proxy forwards the callback to the backend. Set
 `LAKS_COOKIE_SECURE=true` when serving the application over HTTPS.
+
+## Contributing
+
+tba
+
+## License
+
+[MIT](LICENSE)
