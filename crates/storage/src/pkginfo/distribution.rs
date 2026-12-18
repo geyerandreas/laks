@@ -36,7 +36,7 @@ impl fmt::Display for DistributionType {
         match self {
             DistributionType::SDist => write!(f, "sdist"),
             DistributionType::Egg => write!(f, "bdist_egg"),
-            DistributionType::Wheel => write!(f, "bdist_egg"),
+            DistributionType::Wheel => write!(f, "bdist_wheel"),
         }
     }
 }
@@ -109,6 +109,70 @@ impl Distribution {
                 _ => return Err(Error::UnknownDistributionType),
             }
         })
+    }
+
+    /// Extracts the Core Metadata payload embedded in a distribution archive.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the archive is invalid or does not contain a single
+    /// metadata file.
+    pub fn core_metadata(path: impl AsRef<Path>, content: &[u8]) -> Result<Vec<u8>, Error> {
+        let path = path.as_ref();
+        let ext = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .ok_or(Error::UnknownDistributionType)?;
+
+        if ext == "gz" || ext == "tgz" {
+            let mut archive = tar::Archive::new(GzDecoder::new(Cursor::new(content)));
+            let entry = archive
+                .entries()?
+                .find_map(|entry| match entry {
+                    Ok(entry) => match entry.path() {
+                        Ok(path) if path.ends_with("PKG-INFO") => Some(Ok(entry)),
+                        Ok(_) => None,
+                        Err(error) => Some(Err(Error::from(error))),
+                    },
+                    Err(error) => Some(Err(Error::from(error))),
+                })
+                .transpose()?
+                .ok_or(Error::MetadataNotFound)?;
+            let mut bytes = Vec::new();
+            entry.take(10_485_761).read_to_end(&mut bytes)?;
+            if bytes.len() > 10_485_760 {
+                return Err(Error::MetadataNotFound);
+            }
+            return Ok(bytes);
+        }
+
+        let suffix = match ext {
+            "zip" => "PKG-INFO",
+            "whl" => ".dist-info/METADATA",
+            "egg" => "EGG-INFO/PKG-INFO",
+            _ => return Err(Error::UnknownDistributionType),
+        };
+        let mut archive = ZipArchive::new(Cursor::new(content))?;
+        let file_names = archive
+            .file_names()
+            .map(|name| name.map(std::borrow::Cow::into_owned))
+            .collect::<Result<Vec<_>, _>>()?;
+        let metadata_files = file_names
+            .into_iter()
+            .filter(|name| name.ends_with(suffix))
+            .collect::<Vec<_>>();
+        let [metadata_file] = metadata_files.as_slice() else {
+            return Err(Error::MetadataNotFound);
+        };
+        let mut bytes = Vec::new();
+        archive
+            .by_name(metadata_file.as_str())?
+            .take(10_485_761)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > 10_485_760 {
+            return Err(Error::MetadataNotFound);
+        }
+        Ok(bytes)
     }
 
     /// Parse a distribution from bytes using its filename to identify the format.

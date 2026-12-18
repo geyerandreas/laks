@@ -59,6 +59,34 @@ pub struct PackageFile {
     pub requires_python: Option<String>,
 }
 
+#[derive(Debug, FromRow)]
+pub struct RegistryFile {
+    pub id: i32,
+    pub release_id: i32,
+    pub filename: String,
+    pub package_type: String,
+    pub python_version: String,
+    pub abi_tag: Option<String>,
+    pub platform_tag: Option<String>,
+    pub size_bytes: i64,
+    pub sha256_digest: String,
+    pub md5_digest: Option<String>,
+    pub storage_path: String,
+    pub has_metadata: bool,
+    pub metadata_sha256: Option<String>,
+    pub uploaded_at: String,
+    pub requires_python: Option<String>,
+    pub release_version: String,
+    pub is_yanked: bool,
+    pub yanked_reason: Option<String>,
+    pub summary: Option<String>,
+    pub description_text: Option<String>,
+    pub description_content_type: Option<String>,
+    pub author: Option<String>,
+    pub author_email: Option<String>,
+    pub license: Option<String>,
+}
+
 impl PackageFile {
     pub fn sha256_hash(&self) -> &str {
         &self.sha256_digest
@@ -88,7 +116,7 @@ pub async fn get_package(
 pub async fn get_package_files(
     pool: &DbPool,
     package_id: i32,
-) -> Result<Vec<PackageFile>, ProjectDatabaseError> {
+) -> Result<Vec<RegistryFile>, ProjectDatabaseError> {
     match pool {
         DbPool::Sqlite(pool) => sqlx::query_as(
             "SELECT rf.id, rf.release_id, rf.file_name AS filename,
@@ -96,11 +124,13 @@ pub async fn get_package_files(
                 rf.size_bytes, rf.sha256_digest, rf.sha256_digest AS sha256_hash,
                 rf.md5_digest, rf.storage_path, rf.storage_path AS file_path,
                 rf.has_metadata, rf.metadata_sha256, rf.uploaded_at,
-                r.requires_python
+                r.requires_python, r.release_version, r.is_yanked, r.yanked_reason,
+                r.summary, r.description_text, r.description_content_type,
+                r.author, r.author_email, r.license
          FROM release_files rf
          JOIN releases r ON r.id = rf.release_id
          WHERE r.package_id = $1
-         ORDER BY rf.file_name",
+         ORDER BY rf.uploaded_at DESC, rf.file_name",
         )
         .bind(package_id)
         .fetch_all(pool)
@@ -326,4 +356,46 @@ pub async fn add_package_file(
         None,
     )
     .await
+}
+
+pub async fn set_release_yanked(
+    pool: &DbPool,
+    package_id: i32,
+    version: &str,
+    yanked: bool,
+    reason: Option<&str>,
+) -> Result<bool, ProjectDatabaseError> {
+    match pool {
+        DbPool::Sqlite(pool) => sqlx::query(
+            "UPDATE releases
+             SET is_yanked = $3, yanked_reason = $4
+             WHERE package_id = $1 AND release_version = $2",
+        )
+        .bind(package_id)
+        .bind(version)
+        .bind(yanked)
+        .bind(if yanked { reason } else { None })
+        .execute(pool)
+        .await
+        .map(|result| result.rows_affected() > 0)
+        .map_err(ProjectDatabaseError::from),
+    }
+}
+
+pub async fn delete_release(
+    pool: &DbPool,
+    package_id: i32,
+    version: &str,
+) -> Result<bool, ProjectDatabaseError> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query("DELETE FROM releases WHERE package_id = $1 AND release_version = $2")
+                .bind(package_id)
+                .bind(version)
+                .execute(pool)
+                .await
+                .map(|result| result.rows_affected() > 0)
+                .map_err(ProjectDatabaseError::from)
+        }
+    }
 }
