@@ -30,6 +30,6 @@ target
 .laks
 
 # Settings file
-./laks.toml
+laks.toml
 
 .DS_Store
