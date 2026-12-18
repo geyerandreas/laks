@@ -32,6 +32,7 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/api/v1/identity", identity::create_routes())
         .nest("/api/v1/registry", registry::create_routes())
         .nest("/api/v1/tokens", tokens::create_routes())
+        .merge(registry::create_public_routes())
         .route("/packages/{project}/{filename}", get(download_package))
         .layer(CookieManagerLayer::new())
         .layer(TraceLayer::new_for_http())
@@ -54,7 +55,12 @@ pub fn create_router(state: AppState) -> Router {
                 .allow_credentials(true),
         );
 
-    let (router, api): (Router<AppState>, _) = api_router.split_for_parts();
+    let (router, mut api): (Router<AppState>, _) = api_router.split_for_parts();
+    if let Some(token_operations) = api.paths.paths.get("/api/v1/tokens").cloned() {
+        api.paths
+            .paths
+            .insert("/api/v1/tokens/".to_owned(), token_operations);
+    }
 
     let router = router
         // Serve Swagger UI at /api/docs with OpenAPI spec at /api/openapi.json
@@ -102,20 +108,23 @@ async fn download_package(
         return StatusCode::BAD_REQUEST.into_response();
     }
 
-    let project = match NormalizedName::new(&project) {
-        Ok(project) => project,
-        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    let Ok(project) = NormalizedName::new(&project) else {
+        return StatusCode::BAD_REQUEST.into_response();
     };
+    let core_metadata = filename.ends_with(".metadata");
     let key = format!("{}/{filename}", project.as_str());
-    let data = match state.storage.get(&key).await {
-        Ok(data) => data,
-        Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    let Ok(data) = state.storage.get(&key).await else {
+        return StatusCode::NOT_FOUND.into_response();
     };
 
     let mut response = data.into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_static("application/octet-stream"),
+        HeaderValue::from_static(if core_metadata {
+            "text/plain; charset=utf-8"
+        } else {
+            "application/octet-stream"
+        }),
     );
     response
 }

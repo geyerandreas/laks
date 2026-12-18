@@ -3,7 +3,6 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, get},
 };
 use chrono::{DateTime, Duration, Utc};
 use laks_appstate::AppState;
@@ -13,7 +12,7 @@ use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::auth::AuthUser;
@@ -22,8 +21,8 @@ const VALID_SCOPES: [&str; 2] = ["packages:read", "packages:publish"];
 
 pub fn create_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .route("/", get(list_tokens).post(create_token))
-        .route("/{id}", delete(delete_token))
+        .routes(routes!(list_tokens, create_token))
+        .routes(routes!(delete_token))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
