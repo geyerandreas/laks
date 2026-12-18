@@ -1,17 +1,17 @@
 {
     "files.associations": {
-        "*.css": "tailwindcss",
+        "*.css": "tailwindcss"
     },
     "[vue]": {
-        "editor.defaultFormatter": "oxc.oxc-vscode",
+        "editor.defaultFormatter": "oxc.oxc-vscode"
     },
     "[markdown]": {
-        "editor.defaultFormatter": "none",
+        "editor.defaultFormatter": "none"
     },
     "eslint.workingDirectories": ["ui"],
     "editor.quickSuggestions": {
-        "strings": "on",
+        "strings": "on"
     },
     "tailwindCSS.classAttributes": ["class", "ui"],
-    "tailwindCSS.classFunctions": ["defineAppConfig"],
+    "tailwindCSS.classFunctions": ["defineAppConfig"]
 }
