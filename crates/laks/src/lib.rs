@@ -38,7 +38,13 @@ pub async fn run_server_with_listener(
 async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::net::TcpListener>) {
     init_tracing(&settings.settings.log);
 
+    if let Err(error) = settings.settings.oauth2.validate() {
+        tracing::error!(%error, "Invalid OAuth2 configuration");
+        return;
+    }
+
     let storage = init_storage(&settings);
+    let oauth2 = settings.settings.oauth2.clone();
 
     let db_pool = settings
         .settings
@@ -63,6 +69,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
     let app = routes::create_router(AppState {
         pool: db_pool,
         storage,
+        oauth2,
     });
 
     let listener = match listener {

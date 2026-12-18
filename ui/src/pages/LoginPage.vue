@@ -1,13 +1,27 @@
 <script setup lang="ts">
 import * as z from 'zod';
 import type { FormSubmitEvent, AuthFormField } from '@nuxt/ui';
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { api } from '@/api';
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { api, apiBase } from '@/api';
 
 const router = useRouter();
+const route = useRoute();
 const isSubmitting = ref(false);
 const errorMessage = ref('');
+const githubEnabled = ref(false);
+const providerLoadFailed = ref(false);
+
+onMounted(async () => {
+  try {
+    const providers = await api<{ github: boolean }>(
+      '/api/v1/identity/providers',
+    );
+    githubEnabled.value = providers.github;
+  } catch {
+    providerLoadFailed.value = true;
+  }
+});
 
 const fields: AuthFormField[] = [
   {
@@ -30,19 +44,6 @@ const fields: AuthFormField[] = [
     type: 'checkbox',
   },
 ];
-
-// TODO
-// const providers = [{
-//   label: 'Google',
-//   onClick: () => {
-//     toast.add({ title: 'Google', description: 'Login with Google' })
-//   }
-// }, {
-//   label: 'GitHub',
-//   onClick: () => {
-//     toast.add({ title: 'GitHub', description: 'Login with GitHub' })
-//   }
-// }]
 
 const schema = z.object({
   email: z.email('Invalid email'),
@@ -103,6 +104,27 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
               :description="errorMessage"
               icon="i-lucide-circle-alert"
             />
+            <UAlert
+              v-else-if="route.query.oauth_error === 'email_in_use'"
+              color="error"
+              variant="subtle"
+              description="That GitHub email already belongs to a Laks account. Please sign in with that account instead."
+              icon="i-lucide-circle-alert"
+            />
+            <UAlert
+              v-else-if="route.query.oauth_error === 'github'"
+              color="error"
+              variant="subtle"
+              description="GitHub sign-in was cancelled or failed. Please try again."
+              icon="i-lucide-circle-alert"
+            />
+            <UAlert
+              v-else-if="providerLoadFailed"
+              color="warning"
+              variant="subtle"
+              description="Could not load sign-in provider settings. Password sign-in is still available."
+              icon="i-lucide-circle-alert"
+            />
           </template>
           <template #footer>
             <p class="text-center text-sm text-muted">
@@ -116,6 +138,16 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
             </p>
           </template>
         </UAuthForm>
+        <template v-if="githubEnabled">
+          <USeparator label="or" class="my-4" />
+          <a
+            :href="`${apiBase}/api/v1/identity/github`"
+            class="flex w-full items-center justify-center gap-2 rounded-md border border-default px-4 py-2 text-sm font-medium hover:bg-elevated"
+          >
+            <UIcon name="i-lucide-github" />
+            Continue with GitHub
+          </a>
+        </template>
       </UPageCard>
     </main>
   </div>

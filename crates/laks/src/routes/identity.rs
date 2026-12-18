@@ -1,10 +1,10 @@
 use axum::{
     Json,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode, header},
-    response::IntoResponse,
+    response::{IntoResponse, Redirect},
 };
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use cookie::time::SignedDuration;
 use laks_appstate::AppState;
 use laks_auth::password::verify_password;
@@ -13,6 +13,7 @@ use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use tower_cookies::{Cookie, Cookies};
+use url::Url;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -20,10 +21,16 @@ use crate::auth::AuthUser;
 
 const AUTH_COOKIE_NAME: &str = "auth_token";
 const AUTH_COOKIE_MAX_AGE: SignedDuration = SignedDuration::hours(24);
+const OAUTH_STATE_COOKIE_NAME: &str = "github_oauth_state";
+const OAUTH_STATE_COOKIE_MAX_AGE: SignedDuration = SignedDuration::minutes(10);
+const GITHUB_PROVIDER_ID: &str = "github";
 
 /// Creates the identity routes.
 pub fn create_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(providers))
+        .routes(routes!(github_login))
+        .routes(routes!(github_callback))
         .routes(routes!(login))
         .routes(routes!(logout))
         .routes(routes!(me))
@@ -34,6 +41,285 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(forgot_password))
         .routes(routes!(request_password_reset))
         .routes(routes!(reset_password))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+struct ProvidersResponse {
+    github: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubCallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubTokenResponse {
+    access_token: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubUser {
+    id: u64,
+    login: String,
+    name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubEmail {
+    email: String,
+    primary: bool,
+    verified: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/providers",
+    tag = "identity",
+    responses((status = 200, description = "Enabled identity providers", body = ProvidersResponse))
+)]
+async fn providers(State(state): State<AppState>) -> Json<ProvidersResponse> {
+    Json(ProvidersResponse {
+        github: state.oauth2.enabled,
+    })
+}
+
+#[utoipa::path(
+    get,
+    path = "/github",
+    tag = "identity",
+    responses(
+        (status = 303, description = "Redirect to GitHub authorization"),
+        (status = 404, description = "GitHub authentication is disabled")
+    )
+)]
+async fn github_login(
+    State(state): State<AppState>,
+    cookies: Cookies,
+) -> Result<Redirect, StatusCode> {
+    if !state.oauth2.enabled {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let client_id = state
+        .oauth2
+        .client_id
+        .as_deref()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let redirect_uri = state
+        .oauth2
+        .redirect_uri
+        .as_deref()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let oauth_state = hex::encode(rand::random::<[u8; 32]>());
+    let mut authorize_url =
+        Url::parse("https://github.com/login/oauth/authorize").map_err(|error| {
+            tracing::error!(%error, "Invalid GitHub authorization URL");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+    authorize_url
+        .query_pairs_mut()
+        .append_pair("client_id", client_id)
+        .append_pair("redirect_uri", redirect_uri)
+        .append_pair("scope", &state.oauth2.scopes.join(" "))
+        .append_pair("state", &oauth_state);
+
+    cookies.add(oauth_state_cookie(&oauth_state, OAUTH_STATE_COOKIE_MAX_AGE));
+    Ok(Redirect::to(authorize_url.as_str()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/github/callback",
+    tag = "identity",
+    responses(
+        (status = 303, description = "Authentication completed"),
+        (status = 400, description = "Invalid OAuth state"),
+        (status = 404, description = "GitHub authentication is disabled"),
+        (status = 502, description = "GitHub authentication failed")
+    )
+)]
+async fn github_callback(
+    State(state): State<AppState>,
+    cookies: Cookies,
+    headers: HeaderMap,
+    Query(query): Query<GitHubCallbackQuery>,
+) -> Result<Redirect, StatusCode> {
+    if !state.oauth2.enabled {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let expected_state = cookies
+        .get(OAUTH_STATE_COOKIE_NAME)
+        .map(|cookie| cookie.value().to_owned());
+    cookies.add(oauth_state_cookie("", SignedDuration::ZERO));
+    if expected_state
+        .as_deref()
+        .is_none_or(|expected| query.state.as_deref() != Some(expected))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if query.error.is_some() {
+        return Ok(Redirect::to("/login?oauth_error=github"));
+    }
+
+    let code = query.code.ok_or(StatusCode::BAD_REQUEST)?;
+    let client_id = state
+        .oauth2
+        .client_id
+        .as_deref()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let client_secret = state
+        .oauth2
+        .client_secret
+        .as_deref()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let redirect_uri = state
+        .oauth2
+        .redirect_uri
+        .as_deref()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let client = reqwest::Client::new();
+    let access_token =
+        exchange_github_code(&client, client_id, client_secret, &code, redirect_uri).await?;
+    let (provider_account_id, email, name) = github_identity(&client, &access_token).await?;
+
+    let user = match laks_db::users::get_or_create_oauth_user(
+        &state.pool,
+        GITHUB_PROVIDER_ID,
+        &provider_account_id,
+        &email,
+        &name,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "Failed to persist GitHub identity");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })? {
+        laks_db::users::OAuthUser::Authenticated(user) => user,
+        laks_db::users::OAuthUser::EmailInUse => {
+            return Ok(Redirect::to("/login?oauth_error=email_in_use"));
+        }
+    };
+
+    let access_token = hex::encode(rand::random::<[u8; 32]>());
+    let expires_at = session_expiration()?;
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok());
+    laks_db::users::create_session(
+        &state.pool,
+        &user.id,
+        &access_token,
+        expires_at,
+        None,
+        user_agent,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "Failed to create GitHub authentication session");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    cookies.add(auth_cookie(&access_token, AUTH_COOKIE_MAX_AGE));
+    Ok(Redirect::to("/"))
+}
+
+async fn exchange_github_code(
+    client: &reqwest::Client,
+    client_id: &str,
+    client_secret: &str,
+    code: &str,
+    redirect_uri: &str,
+) -> Result<String, StatusCode> {
+    let token = client
+        .post("https://github.com/login/oauth/access_token")
+        .header(header::ACCEPT, "application/json")
+        .form(&[
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("code", code),
+            ("redirect_uri", redirect_uri),
+        ])
+        .send()
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to exchange GitHub OAuth code");
+            StatusCode::BAD_GATEWAY
+        })?
+        .error_for_status()
+        .map_err(|error| {
+            tracing::error!(%error, "GitHub rejected OAuth code exchange");
+            StatusCode::BAD_GATEWAY
+        })?
+        .json::<GitHubTokenResponse>()
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Invalid GitHub token response");
+            StatusCode::BAD_GATEWAY
+        })?;
+    Ok(token.access_token)
+}
+
+async fn github_identity(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<(String, EmailAddress, UserName), StatusCode> {
+    let github_user = github_api_get::<GitHubUser>(client, "/user", access_token).await?;
+    let emails = github_api_get::<Vec<GitHubEmail>>(client, "/user/emails", access_token).await?;
+    let Some(email) = emails
+        .into_iter()
+        .find(|email| email.primary && email.verified)
+    else {
+        tracing::warn!("GitHub account has no verified primary email");
+        return Err(StatusCode::BAD_GATEWAY);
+    };
+    let email = EmailAddress::from_str(&email.email).map_err(|error| {
+        tracing::error!(%error, "GitHub returned an invalid verified email address");
+        StatusCode::BAD_GATEWAY
+    })?;
+    let name = github_user
+        .name
+        .and_then(|name| UserName::new(name).ok())
+        .or_else(|| UserName::new(github_user.login).ok())
+        .ok_or_else(|| {
+            tracing::error!("GitHub returned an invalid profile name and login");
+            StatusCode::BAD_GATEWAY
+        })?;
+    Ok((github_user.id.to_string(), email, name))
+}
+
+async fn github_api_get<T: for<'de> Deserialize<'de>>(
+    client: &reqwest::Client,
+    path: &str,
+    access_token: &str,
+) -> Result<T, StatusCode> {
+    client
+        .get(format!("https://api.github.com{path}"))
+        .bearer_auth(access_token)
+        .header(header::ACCEPT, "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header(header::USER_AGENT, "laks")
+        .send()
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to fetch GitHub account profile");
+            StatusCode::BAD_GATEWAY
+        })?
+        .error_for_status()
+        .map_err(|error| {
+            tracing::error!(%error, "GitHub rejected account profile request");
+            StatusCode::BAD_GATEWAY
+        })?
+        .json::<T>()
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Invalid GitHub account profile response");
+            StatusCode::BAD_GATEWAY
+        })
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -139,7 +425,7 @@ pub async fn login(
     }
 
     let access_token = hex::encode(rand::random::<[u8; 32]>());
-    let expires_at = Utc::now() + Duration::hours(24);
+    let expires_at = session_expiration()?;
     let user_agent = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok());
@@ -367,6 +653,25 @@ async fn change_password(
 
 fn auth_cookie(value: &str, max_age: SignedDuration) -> Cookie<'static> {
     Cookie::build((AUTH_COOKIE_NAME, value.to_owned()))
+        .path("/")
+        .max_age(max_age)
+        .http_only(true)
+        .secure(cookie_secure())
+        .same_site(tower_cookies::cookie::SameSite::Lax)
+        .build()
+}
+
+fn session_expiration() -> Result<DateTime<Utc>, StatusCode> {
+    Utc::now()
+        .checked_add_signed(Duration::hours(24))
+        .ok_or_else(|| {
+            tracing::error!("Failed to calculate session expiration");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })
+}
+
+fn oauth_state_cookie(value: &str, max_age: SignedDuration) -> Cookie<'static> {
+    Cookie::build((OAUTH_STATE_COOKIE_NAME, value.to_owned()))
         .path("/")
         .max_age(max_age)
         .http_only(true)

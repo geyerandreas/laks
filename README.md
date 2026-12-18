@@ -25,3 +25,27 @@ To use this while developing, run the following:
 ```sh
 bacon run-long -- -c laks.toml
 ```
+
+## GitHub sign-in
+
+GitHub sign-in uses OAuth 2.0 authorization-code flow (GitHub does not provide
+an OIDC ID token for this flow). Configure a GitHub OAuth App with a callback
+URL matching `oauth2.redirect_uri`, then set:
+
+```toml
+[oauth2]
+enabled = true
+client_id = "your-github-oauth-app-client-id"
+client_secret = "your-github-oauth-app-client-secret"
+redirect_uri = "https://laks.example.com/api/v1/identity/github/callback"
+```
+
+The default scopes are `read:user` and `user:email`. The callback only creates
+an account from a verified primary GitHub email. If that email already belongs
+to another Laks account, users must first sign in to that account; OAuth sign-in
+does not silently link accounts by matching email addresses.
+
+For local UI development, register
+`http://localhost:3000/api/v1/identity/github/callback` as the callback URL so
+the Vite `/api` proxy forwards the callback to the backend. Set
+`LAKS_COOKIE_SECURE=true` when serving the application over HTTPS.
