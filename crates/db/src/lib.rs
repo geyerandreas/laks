@@ -2,6 +2,7 @@ use laks_settings::database::DbPool;
 
 pub mod error;
 pub mod registry;
+pub mod tokens;
 pub mod users;
 
 pub async fn migrate(pool: &DbPool) -> Result<(), sqlx::migrate::MigrateError> {

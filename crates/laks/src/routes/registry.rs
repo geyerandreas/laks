@@ -20,6 +20,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     registry::{LAKS_JSON_MIME, ResponseFormat, SIMPLE_JSON_MIME},
     routes::error::{ProblemDetails, RegistryError},
+    token_auth::PyPiTokenAuth,
 };
 
 /// Creates the registry routes
@@ -407,6 +408,7 @@ pub struct UploadPayload {
     ),
 )]
 async fn upload_package(
+    auth: PyPiTokenAuth,
     State(state): State<AppState>,
     mut multipart: Multipart,
 ) -> Result<(StatusCode, Json<Package>), (StatusCode, String)> {
@@ -463,6 +465,12 @@ async fn upload_package(
 
     let normalized_name = NormalizedName::new(&name)
         .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid package name".to_owned()))?;
+    if !auth.allows_package(normalized_name.as_str()) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Token is not authorized to publish this package".to_owned(),
+        ));
+    }
 
     // Compute cryptographic SHA256 integrity hash required by client tools
 

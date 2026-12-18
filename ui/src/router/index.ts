@@ -38,6 +38,10 @@ const router = createRouter({
           path: 'users',
           component: () => import('@/pages/settings/UsersPage.vue'),
         },
+        {
+          path: 'tokens',
+          component: () => import('@/pages/settings/TokensPage.vue'),
+        },
       ],
     },
   ],

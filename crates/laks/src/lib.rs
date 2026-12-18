@@ -3,6 +3,7 @@ mod identity_service;
 mod openapi;
 mod registry;
 mod routes;
+mod token_auth;
 
 use std::{
     net::SocketAddr,
