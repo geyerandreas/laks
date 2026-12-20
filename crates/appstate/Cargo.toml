@@ -7,7 +7,9 @@ repository.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow.workspace = true
 axum.workspace = true
+lettre.workspace = true
 
 laks-auth.workspace = true
 laks-settings.workspace = true
