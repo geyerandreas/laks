@@ -1,5 +1,6 @@
 mod auth;
 mod identity_service;
+pub mod mail;
 mod openapi;
 mod registry;
 mod routes;
@@ -13,15 +14,17 @@ use std::{
     },
 };
 
-use laks_appstate::AppState;
+use laks_appstate::{AppState, Mailer};
 use laks_db::users::{User, UserCreate, create};
 use laks_settings::{
     cli::ResolvedSettings,
     database::DbPool,
     log::{Log, LogFormat},
+    mail::Mail,
     setup::Setup,
 };
 use laks_storage::file::FileStorage;
+use lettre::{AsyncSmtpTransport, Tokio1Executor, transport::smtp::authentication::Credentials};
 use tracing::{error, info, trace};
 use tracing_subscriber::fmt::format;
 
@@ -46,6 +49,8 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
 
     let storage = init_storage(&settings);
     let oauth2 = settings.settings.oauth2.clone();
+    let mail = Mail::from_settings(&settings.settings.mail).expect("SMTP settings should be valid");
+    let mailer = init_mailer(mail.as_ref());
 
     let db_pool = settings
         .settings
@@ -71,6 +76,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         pool: db_pool,
         storage,
         oauth2,
+        mailer,
     });
 
     let app = routes::create_router(state);
@@ -147,6 +153,27 @@ fn init_tracing(log: &Log) {
 fn init_storage(settings: &ResolvedSettings) -> FileStorage {
     FileStorage::new(&settings.settings.registry.data_directory)
         .expect("the file storage should be created successfully")
+}
+
+fn init_mailer(settings: Option<&Mail>) -> Option<Mailer> {
+    let settings = settings?;
+    let smtp = &settings.smtp;
+    let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp.host)
+        .expect("SMTP host should be valid")
+        .port(smtp.port)
+        .credentials(Credentials::new(
+            smtp.username().to_owned(),
+            smtp.password().to_owned(),
+        ));
+
+    Some(Mailer {
+        transport: transport.build(),
+        from: smtp
+            .from
+            .as_ref()
+            .parse()
+            .expect("SMTP sender address should be valid"),
+    })
 }
 
 pub async fn add_initial_admin_account(pool: &DbPool, user: Setup) -> laks_db::error::Result<User> {

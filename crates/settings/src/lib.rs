@@ -1,6 +1,7 @@
 pub mod cli;
 mod local;
 pub mod log;
+pub mod mail;
 pub mod oauth2;
 mod registry;
 
