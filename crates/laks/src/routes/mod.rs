@@ -7,7 +7,7 @@ use axum::{
     routing::get,
 };
 use laks_common::NormalizedName;
-use std::path::Path as FilePath;
+use std::{path::Path as FilePath, sync::Arc};
 use tower::ServiceExt;
 use tower_cookies::CookieManagerLayer;
 use tower_http::cors::CorsLayer;
@@ -25,8 +25,8 @@ mod registry;
 mod tokens;
 mod user;
 
-pub fn create_router(state: AppState) -> Router {
-    let api_router: OpenApiRouter<AppState> = OpenApiRouter::with_openapi(ApiDoc::openapi())
+pub fn create_router(state: Arc<AppState>) -> Router {
+    let api_router: OpenApiRouter<Arc<AppState>> = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1/health", health::create_routes())
         .nest("/api/v1/users", user::create_routes())
         .nest("/api/v1/identity", identity::create_routes())
@@ -55,7 +55,7 @@ pub fn create_router(state: AppState) -> Router {
                 .allow_credentials(true),
         );
 
-    let (router, mut api): (Router<AppState>, _) = api_router.split_for_parts();
+    let (router, mut api): (Router<Arc<AppState>>, _) = api_router.split_for_parts();
     if let Some(token_operations) = api.paths.paths.get("/api/v1/tokens").cloned() {
         api.paths
             .paths
@@ -102,7 +102,7 @@ async fn serve_ui_from(request: Request, directory: &FilePath) -> Response {
 
 async fn download_package(
     Path((project, filename)): Path<(String, String)>,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
 ) -> Response {
     if filename.is_empty() || filename.contains('/') {
         return StatusCode::BAD_REQUEST.into_response();

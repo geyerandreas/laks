@@ -1,7 +1,7 @@
-use axum::{
-    extract::{FromRef, FromRequestParts},
-    http::StatusCode,
-};
+use std::sync::Arc;
+
+use axum::{extract::FromRequestParts, http::StatusCode};
+use laks_appstate::AppState;
 use laks_db::users::{Session, User};
 use laks_settings::database::DbPool;
 use tower_cookies::Cookies;
@@ -13,16 +13,12 @@ pub struct AuthUser {
     pub session: Session,
 }
 
-impl<S> FromRequestParts<S> for AuthUser
-where
-    S: Send + Sync,
-    DbPool: FromRef<S>,
-{
+impl FromRequestParts<Arc<AppState>> for AuthUser {
     type Rejection = StatusCode;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
-        state: &S,
+        state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
         let token = Cookies::from_request_parts(parts, state)
             .await
@@ -42,8 +38,8 @@ where
             })
             .ok_or(StatusCode::UNAUTHORIZED)?;
 
-        let pool = DbPool::from_ref(state);
-        let session = laks_db::users::get_session_by_token(&pool, &token)
+        let pool: &DbPool = &state.pool;
+        let session = laks_db::users::get_session_by_token(pool, &token)
             .await
             .map_err(|error| {
                 tracing::error!(%error, "Failed to fetch authenticated session");
@@ -52,7 +48,7 @@ where
             .ok_or(StatusCode::UNAUTHORIZED)?;
 
         let user =
-            laks_db::users::get(&pool, &session.user_id)
+            laks_db::users::get(pool, &session.user_id)
                 .await
                 .map_err(|error| match error {
                     sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,

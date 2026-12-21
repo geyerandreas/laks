@@ -16,7 +16,7 @@ use md5::Md5;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, fmt::Write as _};
+use std::{collections::HashMap, fmt::Write as _, sync::Arc};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// Creates the registry routes
-pub fn create_routes() -> OpenApiRouter<AppState> {
+pub fn create_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(get_project))
         .routes(routes!(upload_package))
@@ -275,7 +275,7 @@ struct ProjectDetailsLaksFileJson {
 async fn get_project(
     Path(project): Path<String>,
     format: ResponseFormat,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, RegistryError> {
     let normalized = NormalizedName::new(&project)
         .map_err(|_| RegistryError::InvalidProjectName(project.clone()))?;
@@ -432,7 +432,7 @@ async fn project_laks_json_response(
     ),
 )]
 pub async fn list_projects(
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
     format: ResponseFormat,
     original_uri: OriginalUri,
 ) -> Result<impl IntoResponse, RegistryError> {
@@ -470,7 +470,7 @@ pub async fn list_projects(
 )]
 async fn get_project_json(
     Path(project): Path<String>,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
 ) -> Result<Json<Value>, RegistryError> {
     pypi_json(&state, &project, None).await
 }
@@ -490,7 +490,7 @@ async fn get_project_json(
 )]
 async fn get_release_json(
     Path((project, version)): Path<(String, String)>,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
 ) -> Result<Json<Value>, RegistryError> {
     pypi_json(&state, &project, Some(&version)).await
 }
@@ -692,7 +692,7 @@ struct YankReleaseRequest {
 async fn yank_release(
     AuthUser { user, .. }: AuthUser,
     Path((project, version)): Path<(String, String)>,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
     Json(request): Json<YankReleaseRequest>,
 ) -> Result<StatusCode, StatusCode> {
     if !user.is_admin {
@@ -739,7 +739,7 @@ async fn yank_release(
 async fn delete_release(
     AuthUser { user, .. }: AuthUser,
     Path((project, version)): Path<(String, String)>,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
 ) -> Result<StatusCode, StatusCode> {
     if !user.is_admin {
         return Err(StatusCode::FORBIDDEN);
@@ -835,7 +835,7 @@ pub struct UploadPayload {
 )]
 async fn upload_package(
     auth: PyPiTokenAuth,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
     multipart: Multipart,
 ) -> Result<(StatusCode, Json<Package>), (StatusCode, String)> {
     let package = perform_upload(auth, state, multipart).await?;
@@ -861,7 +861,7 @@ async fn upload_package(
 )]
 async fn legacy_upload(
     auth: PyPiTokenAuth,
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
     multipart: Multipart,
 ) -> Result<(StatusCode, &'static str), (StatusCode, String)> {
     perform_upload(auth, state, multipart).await?;
@@ -870,7 +870,7 @@ async fn legacy_upload(
 
 async fn perform_upload(
     auth: PyPiTokenAuth,
-    state: AppState,
+    state: Arc<AppState>,
     multipart: Multipart,
 ) -> Result<Package, (StatusCode, String)> {
     let parts = parse_upload(multipart).await?;

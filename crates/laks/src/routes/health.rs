@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
 
-pub fn create_routes() -> OpenApiRouter<AppState> {
+pub fn create_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new().routes(routes!(health_check))
 }
 
