@@ -45,7 +45,7 @@ watch(
     error.value = false;
     details.value = null;
     simple.value = null;
-    const url = `/api/v1/registry/simple/${encodeURIComponent(name)}/`;
+    const url = `/api/v1/registry/${encodeURIComponent(name)}/`;
     try {
       const [metadata, files] = await Promise.all([
         packageDetails(name),

@@ -5,7 +5,7 @@ import { computed } from 'vue';
 
 // TODO: Add proper typing for the API response
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { data, isFetching, error } = useFetch<any>('/api/v1/registry/simple/', {
+const { data, isFetching, error } = useFetch<any>('/api/v1/registry/', {
   headers: {
     accept: 'application/vnd.laks.v1+json',
   },

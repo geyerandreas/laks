@@ -103,7 +103,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
         .await?;
     assert_eq!(yank.status(), StatusCode::NO_CONTENT);
 
-    let project_url = format!("{base_url}/api/v1/registry/simple/Friendly_Bard/");
+    let project_url = format!("{base_url}/api/v1/registry/Friendly_Bard/");
     let project_html = client.get(&project_url).send().await?;
     assert_eq!(project_html.status(), StatusCode::OK);
     assert_eq!(
@@ -160,7 +160,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
     );
 
     let root_html = client
-        .get(format!("{base_url}/api/v1/registry/simple/"))
+        .get(format!("{base_url}/api/v1/registry/"))
         .send()
         .await?;
     assert_eq!(root_html.status(), StatusCode::OK);
@@ -168,13 +168,11 @@ async fn simple_api_upload_management_and_openapi_contracts()
         root_html
             .text()
             .await?
-            .contains(r#"href="/api/v1/registry/simple/friendly-bard/">friendly-bard</a>"#)
+            .contains(r#"href="/api/v1/registry/friendly-bard/">friendly-bard</a>"#)
     );
 
     let project_metadata = client
-        .get(format!(
-            "{base_url}/api/v1/registry/pypi/Friendly_Bard/json"
-        ))
+        .get(format!("{base_url}/api/v1/registry/Friendly_Bard/json"))
         .send()
         .await?;
     assert_eq!(project_metadata.status(), StatusCode::OK);
@@ -191,7 +189,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
 
     let release_metadata = client
         .get(format!(
-            "{base_url}/api/v1/registry/pypi/Friendly_Bard/0.1.0/json"
+            "{base_url}/api/v1/registry/Friendly_Bard/0.1.0/json"
         ))
         .send()
         .await?;
@@ -221,7 +219,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
     assert_eq!(project_json["files"][0]["yanked"], true);
 
     let root_json = client
-        .get(format!("{base_url}/api/v1/registry/simple/"))
+        .get(format!("{base_url}/api/v1/registry/"))
         .header(ACCEPT, "application/vnd.pypi.simple.v1+json")
         .send()
         .await?;
@@ -249,11 +247,15 @@ async fn simple_api_upload_management_and_openapi_contracts()
     let paths = openapi["paths"]
         .as_object()
         .ok_or("OpenAPI paths missing")?;
-    assert!(paths.contains_key("/api/v1/registry/simple/"));
-    assert!(paths.contains_key("/api/v1/registry/simple/{project}/"));
+    assert!(paths.contains_key("/api/v1/registry/"));
+    assert!(paths.contains_key("/api/v1/registry/{project}/"));
+    assert!(paths.contains_key("/api/v1/registry/upload"));
+    assert!(!paths.contains_key("/api/v1/registry/simple/"));
     assert!(paths.contains_key("/api/v1/registry/legacy/"));
-    assert!(paths.contains_key("/api/v1/registry/pypi/{project}/json"));
-    assert!(paths.contains_key("/api/v1/registry/pypi/{project}/{version}/json"));
+    assert!(paths.contains_key("/api/v1/registry/{project}/json"));
+    assert!(paths.contains_key("/api/v1/registry/{project}/{version}/json"));
+    assert!(!paths.contains_key("/api/v1/registry/pypi/{project}/json"));
+    assert!(!paths.contains_key("/api/v1/registry/pypi/{project}/{version}/json"));
     assert!(paths.contains_key("/api/v1/tokens/"));
     assert!(paths.contains_key("/api/v1/registry/projects/{project}/releases/{version}"));
 

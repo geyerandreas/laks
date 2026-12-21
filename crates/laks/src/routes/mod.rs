@@ -14,7 +14,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::{router::OpenApiRouter, routes};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::AppState;
@@ -31,6 +31,7 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/api/v1/users", user::create_routes())
         .nest("/api/v1/identity", identity::create_routes())
         .nest("/api/v1/registry", registry::create_routes())
+        .routes(routes!(registry::list_projects))
         .nest("/api/v1/tokens", tokens::create_routes())
         .route("/packages/{project}/{filename}", get(download_package))
         .layer(CookieManagerLayer::new())

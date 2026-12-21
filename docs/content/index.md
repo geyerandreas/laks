@@ -150,7 +150,7 @@ Configure `pip` or `uv` with the public Simple API:
 
 ```bash
 python -m pip install \
-  --index-url https://laks.example.com/api/v1/registry/simple/ \
+  --index-url https://laks.example.com/api/v1/registry/ \
   your-package
 ```
 
@@ -159,7 +159,7 @@ Publish a distribution with a package publishing token:
 ```bash
 TWINE_USERNAME=__token__ TWINE_PASSWORD="$LAKS_PUBLISH_TOKEN" \
   python -m twine upload \
-  --repository-url https://laks.example.com/api/v1/registry/simple/upload \
+  --repository-url https://laks.example.com/api/v1/registry/upload \
   dist/*
 ```
 
