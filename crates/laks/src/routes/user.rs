@@ -24,7 +24,7 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
 struct UserPublic {
     id: Uuid,
     email: EmailAddress,
-    name: String,
+    name: UserName,
 }
 
 impl From<User> for UserPublic {
@@ -32,16 +32,14 @@ impl From<User> for UserPublic {
         Self {
             id: value.id,
             email: value.email,
-            name: value.name.into_inner(),
+            name: value.name,
         }
     }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UserCreate {
-    #[schema(example = "Alice")]
     pub name: UserName,
-    #[schema(example = "alice@example.com")]
     pub email: EmailAddress,
     pub password: String,
     pub is_admin: bool,

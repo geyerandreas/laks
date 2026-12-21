@@ -62,7 +62,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         .await
         .expect("users table should be searchable")
     {
-        let _ = add_initial_admin_account(&db_pool, settings.settings.setup)
+        add_initial_admin_account(&db_pool, settings.settings.setup)
             .await
             .expect("initial admin account should be created");
     }
