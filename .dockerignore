@@ -1,6 +1,10 @@
 target/
 ui/node_modules/
 ui/dist/
+docs/node_modules/
+docs/.output/
+docs/.nuxt/
+docs/.data/
 clippy.toml
 
 .git/
@@ -18,6 +22,7 @@ clippy.toml
 .env
 .env.*
 !.env.example
+.laks/
 
 Dockerfile
 docker-compose.yml
