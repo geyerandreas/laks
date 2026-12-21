@@ -42,6 +42,12 @@ repos:
         language: system
         files: ^ui/
         pass_filenames: false
+      - id: generate-api-types
+        name: Generate API types
+        entry: bun run --cwd ui generate:api-types
+        language: system
+        always_run: true
+        pass_filenames: false
       - id: actions-lock
         name: Verify GitHub Actions lockfile
         entry: gh actions-lock --verify-local
