@@ -322,10 +322,12 @@ async fn github_api_get<T: for<'de> Deserialize<'de>>(
         })
 }
 
+type PlainPassword = String;
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct LoginRequest {
-    pub email: String,
-    pub password: String,
+    pub email: EmailAddress,
+    pub password: PlainPassword,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
