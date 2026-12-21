@@ -48,7 +48,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
         .to_owned();
 
     let current_user = client
-        .get(format!("{base_url}/api/v1/users/me"))
+        .get(format!("{base_url}/api/v1/identity/me"))
         .header(COOKIE, &cookie)
         .send()
         .await?;
@@ -258,6 +258,10 @@ async fn simple_api_upload_management_and_openapi_contracts()
     assert!(!paths.contains_key("/api/v1/registry/pypi/{project}/{version}/json"));
     assert!(paths.contains_key("/api/v1/tokens/"));
     assert!(paths.contains_key("/api/v1/registry/projects/{project}/releases/{version}"));
+    assert!(paths["/api/v1/identity/me"].get("get").is_some());
+    assert!(paths["/api/v1/identity/me"].get("patch").is_none());
+    assert!(paths["/api/v1/identity/me/update"].get("post").is_some());
+    assert!(!paths.contains_key("/api/v1/users/me"));
 
     let docs = client.get(format!("{base_url}/api/docs")).send().await?;
     assert_eq!(docs.status(), StatusCode::OK);

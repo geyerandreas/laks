@@ -6,12 +6,14 @@ export interface Profile {
   isAdmin?: boolean;
 }
 
+const baseUrl = '/api/v1/identity/me';
+
 export const useUserProfile = () => {
-  return useApi<Profile>('/api/v1/users/me').get().json();
+  return useApi<Profile>(`${baseUrl}`).get().json();
 };
 
 export const useUpdateUserProfile = (profile: Profile) => {
-  return useApi<Profile>('/api/v1/users/me', { immediate: false }).patch(
-    profile,
-  );
+  return useApi<Profile>(`${baseUrl}/update`, {
+    immediate: false,
+  }).post(profile);
 };
