@@ -1,9 +1,26 @@
 <script setup lang="ts">
-const stats = [
-  { name: 'Total Python Packages', value: '14', icon: 'i-lucide-package' },
-  { name: 'Monthly Downloads', value: '12,482', icon: 'i-lucide-download' },
-  { name: 'Storage Used', value: '412.5 MB', icon: 'i-lucide-database' },
-];
+import { computed } from 'vue';
+import { usePackageList } from '@/composables/usePackages';
+
+const { data, isFetching, error } = usePackageList();
+const stats = computed(() => [
+  {
+    name: 'Python Packages',
+    value: data.value?.projects.length ?? 0,
+    icon: 'i-lucide-package',
+  },
+  {
+    name: 'Total Downloads',
+    value:
+      data.value?.projects.reduce(
+        (total, project) => total + project.total_downloads,
+        0,
+      ) ?? 0,
+    icon: 'i-lucide-download',
+  },
+]);
+
+const numberFormat = new Intl.NumberFormat();
 </script>
 
 <template>
@@ -21,7 +38,7 @@ const stats = [
     </div>
 
     <!-- Quick Metrics Grid -->
-    <div class="grid grid-cols-1 gap-5 sm:grid-cols-3 my-4">
+    <div class="my-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
       <UCard v-for="stat in stats" :key="stat.name" class="overflow-hidden">
         <div class="flex items-center justify-between">
           <div>
@@ -33,7 +50,13 @@ const stats = [
             <p
               class="mt-1 text-3xl font-semibold text-gray-900 dark:text-white"
             >
-              {{ stat.value }}
+              {{
+                isFetching
+                  ? 'Loading...'
+                  : error
+                    ? 'Unavailable'
+                    : numberFormat.format(stat.value)
+              }}
             </p>
           </div>
           <div class="p-3 bg-primary-50 dark:bg-primary-950/50 rounded-lg">
