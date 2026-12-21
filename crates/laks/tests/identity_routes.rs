@@ -172,6 +172,43 @@ async fn identity_routes_support_authentication_and_password_change() {
     )
     .await;
     assert_eq!(authenticated_me.status, 200);
+    assert!(
+        authenticated_me
+            .body
+            .contains("\"email\":\"identity@example.com\"")
+    );
+
+    let updated_me = request(
+        address.clone(),
+        "POST",
+        "/api/v1/identity/me/update",
+        r#"{"name":"Updated Identity","email":"updated@example.com"}"#,
+        Some(cookie.clone()),
+    )
+    .await;
+    assert_eq!(updated_me.status, 200);
+    assert!(updated_me.body.contains("\"name\":\"Updated Identity\""));
+    assert!(
+        updated_me
+            .body
+            .contains("\"email\":\"updated@example.com\"")
+    );
+
+    let refreshed_me = request(
+        address.clone(),
+        "GET",
+        "/api/v1/identity/me",
+        "",
+        Some(cookie.clone()),
+    )
+    .await;
+    assert_eq!(refreshed_me.status, 200);
+    assert!(refreshed_me.body.contains("\"name\":\"Updated Identity\""));
+    assert!(
+        refreshed_me
+            .body
+            .contains("\"email\":\"updated@example.com\"")
+    );
 
     let short_password = request(
         address.clone(),
@@ -227,7 +264,7 @@ async fn identity_routes_support_authentication_and_password_change() {
         address.clone(),
         "POST",
         "/api/v1/identity/login",
-        r#"{"email":"identity@example.com","password":"new-password"}"#,
+        r#"{"email":"updated@example.com","password":"new-password"}"#,
         None,
     )
     .await;

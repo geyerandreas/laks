@@ -92,7 +92,7 @@ async fn test_upload_and_install_lifecycle() -> Result<(), Box<dyn std::error::E
         .ok_or_else(|| std::io::Error::other("token creation response did not include a token"))?;
 
     let invalid_upload = client
-        .post(format!("{base_url}/api/v1/registry/simple/upload"))
+        .post(format!("{base_url}/api/v1/registry/upload"))
         .basic_auth("__token__", Some("invalid-token"))
         .send()
         .await?;
@@ -106,7 +106,7 @@ async fn test_upload_and_install_lifecycle() -> Result<(), Box<dyn std::error::E
     );
 
     let read_only_upload = client
-        .post(format!("{base_url}/api/v1/registry/simple/upload"))
+        .post(format!("{base_url}/api/v1/registry/upload"))
         .basic_auth("__token__", Some(read_token))
         .send()
         .await?;
@@ -129,7 +129,7 @@ async fn test_upload_and_install_lifecycle() -> Result<(), Box<dyn std::error::E
     let package = Package::sample();
     let wheel = generate_wheel_file(&temp_dir, package)?;
 
-    let upload_url = format!("{base_url}/api/v1/registry/simple/upload");
+    let upload_url = format!("{base_url}/api/v1/registry/upload");
     let publish_token = token.clone();
     let output = tokio::task::spawn_blocking(move || {
         Command::new("uv")
@@ -170,7 +170,7 @@ async fn test_upload_and_install_lifecycle() -> Result<(), Box<dyn std::error::E
         .await?;
     assert_eq!(revoked.status(), reqwest::StatusCode::NO_CONTENT);
     let revoked_upload = client
-        .post(format!("{base_url}/api/v1/registry/simple/upload"))
+        .post(format!("{base_url}/api/v1/registry/upload"))
         .basic_auth("__token__", Some(token))
         .send()
         .await?;

@@ -117,7 +117,7 @@ pub async fn get(pool: &DbPool, id: &Uuid) -> Result<User, Error> {
 /// Returns an error if the database query fails.
 pub async fn get_auth_credentials_by_email(
     pool: &DbPool,
-    email: &str,
+    email: &EmailAddress,
 ) -> Result<Option<AuthCredentials>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {

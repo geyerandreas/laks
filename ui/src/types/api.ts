@@ -53,8 +53,8 @@ export interface LaksProjectListJson {
 }
 
 export interface LoginRequest {
-  email: string;
-  password: string;
+  email: EmailAddress;
+  password: String;
 }
 
 export interface LoginResponse {
@@ -72,7 +72,7 @@ export interface PackageFileJson {
   hashes: Partial<Record<string, string>>;
   'requires-python'?: string | null;
   url: string;
-  yanked?: boolean | string | null;
+  yanked?: any;
 }
 
 /**
@@ -99,26 +99,7 @@ export interface ProjectDetailsJson {
 
 export interface ProjectDetailsLaksFileJson {
   filename: string;
-  metadata: ProjectMetadata;
-}
-
-export interface ProjectMetadata {
-  author?: string | null;
-  author_email?: string | null;
-  classifiers?: string[] | null;
-  description?: string | null;
-  description_content_type?: string | null;
-  home_page?: string | null;
-  keywords?: string | null;
-  license?: string | null;
-  license_expression?: string | null;
-  maintainer?: string | null;
-  maintainer_email?: string | null;
-  project_urls?: string[] | null;
-  requires_dist?: string[] | null;
-  requires_python?: string | null;
-  summary?: string | null;
-  version: string;
+  metadata: object;
 }
 
 export interface ProjectDetailsLaksJson {
@@ -158,6 +139,8 @@ export interface ResetPasswordRequest {
 export interface SimpleApiMeta {
   'api-version': string;
 }
+
+export type String = string;
 
 export interface TokenRequest {
   token: string;
@@ -217,13 +200,6 @@ export type UserName = string;
 export interface UserProfileUpdate {
   email?: EmailAddress | null;
   name?: UserName | null;
-}
-
-export interface UserPublic {
-  email: EmailAddress;
-  /** @format uuid */
-  id: string;
-  name: string;
 }
 
 export interface UserUpdate {

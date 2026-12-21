@@ -33,7 +33,7 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(github_callback))
         .routes(routes!(login))
         .routes(routes!(logout))
-        .routes(routes!(me))
+        .routes(routes!(me, update_me))
         .routes(routes!(register))
         .routes(routes!(change_password))
         .routes(routes!(verify_email))
@@ -322,10 +322,12 @@ async fn github_api_get<T: for<'de> Deserialize<'de>>(
         })
 }
 
+type PlainPassword = String;
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct LoginRequest {
-    pub email: String,
-    pub password: String,
+    pub email: EmailAddress,
+    pub password: PlainPassword,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -351,6 +353,23 @@ struct RegisterResponse {
 struct IdentityResponse {
     pub email: EmailAddress,
     pub name: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct UserProfileUpdate {
+    pub name: Option<UserName>,
+    pub email: Option<EmailAddress>,
+}
+
+impl From<UserProfileUpdate> for laks_db::users::UserUpdate {
+    fn from(value: UserProfileUpdate) -> Self {
+        Self {
+            name: value.name,
+            email: value.email,
+            is_admin: None,
+        }
+    }
 }
 
 impl From<laks_db::users::User> for RegisterResponse {
@@ -495,6 +514,38 @@ pub async fn logout(
 )]
 async fn me(AuthUser { user, .. }: AuthUser) -> Json<IdentityResponse> {
     Json(IdentityResponse::from(user))
+}
+
+/// Update the authenticated user's profile.
+#[utoipa::path(
+    post,
+    path = "/me/update",
+    tag = "identity",
+    request_body = UserProfileUpdate,
+    responses(
+        (status = 200, description = "Current identity updated", body = IdentityResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 409, description = "Email address is already in use"),
+        (status = 500, description = "Internal server error")
+    ),
+)]
+async fn update_me(
+    AuthUser { user_id, .. }: AuthUser,
+    State(pool): State<DbPool>,
+    Json(payload): Json<UserProfileUpdate>,
+) -> Result<Json<IdentityResponse>, StatusCode> {
+    let user = laks_db::users::update(&pool, &user_id, &payload.into())
+        .await
+        .map_err(|error| match error {
+            sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
+            sqlx::Error::Database(error) if error.is_unique_violation() => StatusCode::CONFLICT,
+            error => {
+                tracing::error!(%error, "Failed to update current identity");
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+        })?;
+
+    Ok(Json(IdentityResponse::from(user)))
 }
 
 #[utoipa::path(
