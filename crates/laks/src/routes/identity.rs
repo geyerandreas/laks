@@ -69,7 +69,7 @@ struct GitHubUser {
 
 #[derive(Debug, Deserialize)]
 struct GitHubEmail {
-    email: String,
+    email: EmailAddress,
     primary: bool,
     verified: bool,
 }
@@ -277,10 +277,6 @@ async fn github_identity(
         tracing::warn!("GitHub account has no verified primary email");
         return Err(StatusCode::BAD_GATEWAY);
     };
-    let email = EmailAddress::from_str(&email.email).map_err(|error| {
-        tracing::error!(%error, "GitHub returned an invalid verified email address");
-        StatusCode::BAD_GATEWAY
-    })?;
     let name = github_user
         .name
         .and_then(|name| UserName::new(name).ok())
@@ -289,7 +285,7 @@ async fn github_identity(
             tracing::error!("GitHub returned an invalid profile name and login");
             StatusCode::BAD_GATEWAY
         })?;
-    Ok((github_user.id.to_string(), email, name))
+    Ok((github_user.id.to_string(), email.email, name))
 }
 
 async fn github_api_get<T: for<'de> Deserialize<'de>>(
@@ -419,7 +415,13 @@ pub struct ResetPasswordRequest {
     post,
     path = "/login",
     tag = "identity",
-    request_body = LoginRequest,
+    request_body(
+        content = LoginRequest,
+        example = json!({
+            "email": laks_settings::setup::SETUP_EMAIL,
+            "password": laks_settings::setup::SETUP_PASSWORD,
+        })
+    ),
     responses(
         (status = 200, description = "Authorized", body = LoginResponse),
         (status = 401, description = "Unauthorized"),
@@ -511,6 +513,9 @@ pub async fn logout(
         (status = 401, description = "Unauthorized"),
         (status = 500, description = "Internal server error")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn me(AuthUser { user, .. }: AuthUser) -> Json<IdentityResponse> {
     Json(IdentityResponse::from(user))
@@ -528,6 +533,9 @@ async fn me(AuthUser { user, .. }: AuthUser) -> Json<IdentityResponse> {
         (status = 409, description = "Email address is already in use"),
         (status = 500, description = "Internal server error")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn update_me(
     AuthUser { user_id, .. }: AuthUser,
@@ -556,6 +564,9 @@ async fn update_me(
     responses(
         (status = 501, description = "Email verification is not configured")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn verify_email(Json(request): Json<TokenRequest>) -> StatusCode {
     drop(request.token);
@@ -570,6 +581,9 @@ async fn verify_email(Json(request): Json<TokenRequest>) -> StatusCode {
     responses(
         (status = 501, description = "Email verification is not configured")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn resend_verification(Json(request): Json<EmailRequest>) -> StatusCode {
     drop(request.email);
@@ -583,7 +597,9 @@ async fn resend_verification(Json(request): Json<EmailRequest>) -> StatusCode {
     request_body = EmailRequest,
     responses(
         (status = 501, description = "Password reset email delivery is not configured")
-    ),
+    ),security(
+        ("session_cookie" = [])
+    )
 )]
 async fn forgot_password(Json(request): Json<EmailRequest>) -> StatusCode {
     drop(request.email);
@@ -598,6 +614,9 @@ async fn forgot_password(Json(request): Json<EmailRequest>) -> StatusCode {
     responses(
         (status = 501, description = "Password reset email delivery is not configured")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn request_password_reset(Json(request): Json<EmailRequest>) -> StatusCode {
     drop(request.email);
@@ -612,6 +631,9 @@ async fn request_password_reset(Json(request): Json<EmailRequest>) -> StatusCode
     responses(
         (status = 501, description = "Password reset is not configured")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn reset_password(Json(request): Json<ResetPasswordRequest>) -> StatusCode {
     drop((request.token, request.new_password));
@@ -674,6 +696,9 @@ async fn register(
         (status = 401, description = "Unauthorized or current password is incorrect"),
         (status = 500, description = "Internal server error")
     ),
+    security(
+        ("session_cookie" = [])
+    )
 )]
 async fn change_password(
     AuthUser { user_id, .. }: AuthUser,
