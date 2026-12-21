@@ -36,13 +36,6 @@ pub fn create_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(legacy_upload))
         .routes(routes!(yank_release))
         .routes(routes!(delete_release))
-}
-
-pub fn create_public_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(list_projects))
-        .routes(routes!(get_project))
-        .routes(routes!(legacy_upload))
         .routes(routes!(get_project_json))
         .routes(routes!(get_release_json))
 }
