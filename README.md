@@ -40,12 +40,14 @@ themselves.
 
 ## Usage
 
-The public index is available at `/simple/` (HTML and PEP 691 JSON), and
-Warehouse-compatible metadata is available at `/pypi/<project>/json` and
-`/pypi/<project>/<version>/json`. Configure installers with the Simple API URL:
+The public index is available at `/api/v1/registry/` (HTML and PEP 691 JSON),
+and Warehouse-compatible metadata is available at
+`/api/v1/registry/<project>/json` and
+`/api/v1/registry/<project>/<version>/json`. Configure installers with the
+Simple API URL:
 
 ```sh
-python -m pip install --index-url https://registry.example.com/simple/ your-package
+python -m pip install --index-url https://registry.example.com/api/v1/registry/ your-package
 ```
 
 Publish distributions with Twine's legacy multipart endpoint and a publish
@@ -53,7 +55,7 @@ token created in the management API:
 
 ```sh
 TWINE_USERNAME=__token__ TWINE_PASSWORD="$LAKS_TOKEN" \
-  python -m twine upload --repository-url https://registry.example.com/legacy/ dist/*
+  python -m twine upload --repository-url https://registry.example.com/api/v1/registry/legacy/ dist/*
 ```
 
 Interactive OpenAPI documentation for the management API is served at

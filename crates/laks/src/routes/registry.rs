@@ -31,7 +31,6 @@ use crate::{
 pub fn create_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_project))
-        .routes(routes!(list_projects))
         .routes(routes!(upload_package))
         .routes(routes!(legacy_upload))
         .routes(routes!(yank_release))
@@ -244,7 +243,7 @@ struct ProjectDetailsLaksFileJson {
 
 #[utoipa::path(
     get,
-    path = "/simple/{project}/",
+    path = "/{project}/",
     tag = "registry",
     responses(
         (
@@ -414,7 +413,7 @@ async fn project_laks_json_response(
 /// List all projects
 #[utoipa::path(
     get,
-    path = "/simple/",
+    path = "/api/v1/registry/",
     tag = "registry",
     responses(
         (
@@ -432,7 +431,7 @@ async fn project_laks_json_response(
         ),
     ),
 )]
-async fn list_projects(
+pub async fn list_projects(
     State(state): State<AppState>,
     format: ResponseFormat,
     original_uri: OriginalUri,
@@ -461,7 +460,7 @@ async fn list_projects(
 
 #[utoipa::path(
     get,
-    path = "/pypi/{project}/json",
+    path = "/{project}/json",
     tag = "registry",
     params(("project" = String, Path, description = "Project name")),
     responses(
@@ -478,7 +477,7 @@ async fn get_project_json(
 
 #[utoipa::path(
     get,
-    path = "/pypi/{project}/{version}/json",
+    path = "/{project}/{version}/json",
     tag = "registry",
     params(
         ("project" = String, Path, description = "Project name"),
@@ -822,7 +821,7 @@ pub struct UploadPayload {
 /// Upload a package
 #[utoipa::path(
     post,
-    path = "/simple/upload",
+    path = "/upload",
     tag = "registry",
     request_body(
         content = UploadPayload,
