@@ -1,5 +1,6 @@
 use axum::{
     Json,
+    body::Body,
     extract::{Multipart, OriginalUri, Path, State},
     http::{StatusCode, header},
     response::{Html, IntoResponse, Response},
@@ -7,12 +8,13 @@ use axum::{
 use blake2::{Blake2b, digest::consts::U32};
 use laks_appstate::AppState;
 use laks_common::NormalizedName;
-use laks_db::registry::Package;
+use laks_db::{error::ProjectDatabaseError, registry::Package};
 use laks_storage::{
     file::FileStorage,
     pkginfo::{Distribution, Metadata},
 };
 use md5::Md5;
+use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -280,7 +282,48 @@ async fn get_project(
     let normalized = NormalizedName::new(&project)
         .map_err(|_| RegistryError::InvalidProjectName(project.clone()))?;
 
-    let package = laks_db::registry::get_package(&state.pool, &normalized).await?;
+    let package = match laks_db::registry::get_package(&state.pool, &normalized).await {
+        Ok(package) => package,
+        Err(ProjectDatabaseError::ProjectNotFound(_)) => {
+            // Fall through to PyPI's package index rather than its browser project page.
+            let (accept, fallback_content_type) = match format {
+                ResponseFormat::Html => ("text/html", "text/html; charset=utf-8"),
+                ResponseFormat::Json | ResponseFormat::LaksJson => {
+                    (SIMPLE_JSON_MIME, SIMPLE_JSON_MIME)
+                }
+            };
+            let pypi_url = format!("https://pypi.org/simple/{normalized}/");
+            let response = match Client::new()
+                .get(&pypi_url)
+                .header(header::ACCEPT, accept)
+                .send()
+                .await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    let content_type = resp
+                        .headers()
+                        .get(header::CONTENT_TYPE)
+                        .cloned()
+                        .unwrap_or_else(|| fallback_content_type.parse().unwrap());
+
+                    let body = Body::from_stream(resp.bytes_stream());
+                    Response::builder()
+                        .status(StatusCode::OK)
+                        .header(header::CONTENT_TYPE, content_type)
+                        .header(header::VARY, "Accept")
+                        .body(body)
+                        .unwrap()
+                }
+                _ => StatusCode::NOT_FOUND.into_response(),
+            };
+            return Ok(response);
+        }
+        _ => {
+            return Err(RegistryError::Internal(anyhow::Error::msg(
+                "Failed to retrieve package",
+            )));
+        }
+    };
     let files = laks_db::registry::get_package_files(&state.pool, package.id).await?;
 
     match format {

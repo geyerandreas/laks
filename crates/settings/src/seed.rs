@@ -126,18 +126,19 @@ pub fn generate_wheel(package: &Package) -> zip::result::ZipResult<Vec<u8>> {
 }
 
 fn package_metadata(package: &Package) -> String {
+    let requires_python = requires_python_specifier(package);
     let platforms = package
         .platforms
         .iter()
         .map(|platform| format!("Platform: {platform}\n"))
         .collect::<String>();
     format!(
-        "Metadata-Version: 2.1\nName: {}\nVersion: {}\nRequires-Python: >={}\n\
+        "Metadata-Version: 2.1\nName: {}\nVersion: {}\nRequires-Python: {}\n\
          {platforms}Summary: {}\nDescription: {}\nKeywords: {}\nHome-page: {}\n\
          Download-URL: {}\nAuthor: {}\nAuthor-email: {}\nLicense: {}\n",
         package.name,
         package.version,
-        package.requires_python,
+        requires_python,
         package.summary,
         package.description,
         package.keywords,
@@ -147,6 +148,10 @@ fn package_metadata(package: &Package) -> String {
         package.author_email,
         package.license
     )
+}
+
+fn requires_python_specifier(package: &Package) -> String {
+    format!(">={}", package.requires_python)
 }
 
 pub fn generate_wheel_file(
@@ -166,11 +171,12 @@ pub fn generate_wheel_file(
     std::fs::write(&path, &wheel_bytes)?;
 
     let sha256_hash = hex::encode(Sha256::digest(wheel_bytes));
+    let requires_python = requires_python_specifier(&package);
     Ok(GeneratedWheel {
         name: package.name,
         filename,
         version: package.version,
-        requires_python: package.requires_python,
+        requires_python,
         summary: package.summary,
         description: package.description,
         author: package.author,
@@ -218,7 +224,7 @@ fn generate_source_dist_file(
         name: package.name.clone(),
         filename,
         version: package.version.clone(),
-        requires_python: package.requires_python.clone(),
+        requires_python: requires_python_specifier(package),
         summary: package.summary.clone(),
         description: package.description.clone(),
         author: package.author.clone(),
@@ -408,21 +414,27 @@ mod tests {
             assert!(wheel.path.is_file());
             assert!(wheel.file_path.ends_with(".whl"));
             assert!(!wheel.name.is_empty());
-            let python_minor = wheel.requires_python.strip_prefix("3.").unwrap();
+            let python_minor = wheel.requires_python.strip_prefix(">=3.").unwrap();
             assert!((10..=15).contains(&python_minor.parse::<u8>().unwrap()));
+            let metadata = read_wheel_metadata(wheel);
+            assert!(
+                metadata
+                    .lines()
+                    .any(|line| line == format!("Requires-Python: {}", wheel.requires_python))
+            );
             let project_versions = projects
                 .entry(&wheel.name)
                 .or_insert_with(|| (wheel.requires_python.clone(), Vec::new()));
             assert_eq!(project_versions.0, wheel.requires_python);
             project_versions.1.push(wheel.version.as_str());
 
-            let metadata = read_wheel_metadata(wheel);
             let source_dist = &wheel.source_dist;
             assert!(source_dist.path.is_file());
             assert!(source_dist.filename.ends_with(".tar.gz"));
             assert!(source_dist.file_path.ends_with(".tar.gz"));
             assert_eq!(source_dist.name, wheel.name);
             assert_eq!(source_dist.version, wheel.version);
+            assert_eq!(source_dist.requires_python, wheel.requires_python);
             assert!((1..=1_000).contains(&wheel.download_count));
             assert!((1..=1_000).contains(&source_dist.download_count));
             let (source_metadata, source_code) = read_source_dist(source_dist);
