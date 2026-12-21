@@ -166,6 +166,14 @@ impl TryFrom<String> for NormalizedName {
     }
 }
 
+impl TryFrom<&str> for NormalizedName {
+    type Error = NormalizedNameError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
 impl Deref for NormalizedName {
     type Target = str;
 
