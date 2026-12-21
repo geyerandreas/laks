@@ -6,6 +6,7 @@ default-members = ["crates/laks"]
 [workspace.package]
 version = "0.1.1"
 edition = "2024"
+rust-version = "1.100"
 description = "We don't have a map, but we have momentum. Let's see where this road goes."
 readme = "README.md"
 repository = "https://github.com/geyerandreas/laks"
@@ -33,8 +34,8 @@ object_store = { version = "0.14.1" }
 pep440_rs = { version = "0.7.3" }
 petname = { version = "3.2.0" }
 rand = { version = "0.10.4" }
-rfc2047-decoder = { version = "1.1.2" }
 reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+rfc2047-decoder = { version = "1.1.2" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154" }
 sha2 = { version = "0.11.1" }
@@ -49,11 +50,11 @@ tower-cookies = { version = "0.11.0" }
 tower-http = { version = "0.7.1", features = ["cors", "fs", "trace"] }
 tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+url = { version = "2.5.8" }
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-axum = { version = "0.3.0" }
 utoipa-swagger-ui = { version = "10.0.1", features = ["axum"] }
 uuid = { version = "1.29.3", features = ["serde", "v7"] }
-url = { version = "2.5.8" }
 zip = { version = "9.6.0", default-features = false, features = ["deflate"] }
 
 laks-appstate = { path = "./crates/appstate/", version = "0.1.0" }
