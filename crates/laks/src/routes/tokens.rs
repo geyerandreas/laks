@@ -8,9 +8,9 @@ use chrono::{DateTime, Duration, Utc};
 use laks_appstate::AppState;
 use laks_common::NormalizedName;
 use laks_db::tokens::ApiToken;
-use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -19,7 +19,7 @@ use crate::auth::AuthUser;
 
 const VALID_SCOPES: [&str; 2] = ["packages:read", "packages:publish"];
 
-pub fn create_routes() -> OpenApiRouter<AppState> {
+pub fn create_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(list_tokens, create_token))
         .routes(routes!(delete_token))
@@ -82,9 +82,9 @@ struct CreatedTokenResponse {
 )]
 async fn list_tokens(
     AuthUser { user_id, .. }: AuthUser,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<TokenResponse>>, StatusCode> {
-    laks_db::tokens::list_by_user(&pool, &user_id)
+    laks_db::tokens::list_by_user(&state.pool, &user_id)
         .await
         .map(|tokens| Json(tokens.into_iter().map(TokenResponse::from).collect()))
         .map_err(|error| {
@@ -107,7 +107,7 @@ async fn list_tokens(
 )]
 async fn create_token(
     AuthUser { user_id, .. }: AuthUser,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Json(request): Json<CreateTokenRequest>,
 ) -> Result<Response, StatusCode> {
     let name = request.name.trim();
@@ -157,7 +157,7 @@ async fn create_token(
         .to_owned();
 
     let record = laks_db::tokens::create(
-        &pool,
+        &state.pool,
         laks_db::tokens::CreateToken {
             user_id: &user_id,
             name,
@@ -198,10 +198,10 @@ async fn create_token(
 )]
 async fn delete_token(
     AuthUser { user_id, .. }: AuthUser,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
-    match laks_db::tokens::delete_by_user(&pool, &id, &user_id).await {
+    match laks_db::tokens::delete_by_user(&state.pool, &id, &user_id).await {
         Ok(true) => Ok(StatusCode::NO_CONTENT),
         Ok(false) => Err(StatusCode::NOT_FOUND),
         Err(error) => {

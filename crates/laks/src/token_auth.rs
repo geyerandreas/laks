@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
 use axum::{
-    extract::{FromRef, FromRequestParts},
+    extract::FromRequestParts,
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use laks_appstate::AppState;
 use laks_settings::database::DbPool;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -20,16 +23,12 @@ impl PyPiTokenAuth {
     }
 }
 
-impl<S> FromRequestParts<S> for PyPiTokenAuth
-where
-    S: Send + Sync,
-    DbPool: FromRef<S>,
-{
+impl FromRequestParts<Arc<AppState>> for PyPiTokenAuth {
     type Rejection = Response;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
-        state: &S,
+        state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
         let token = parts
             .headers
@@ -48,7 +47,7 @@ where
             .ok_or_else(unauthorized)?;
 
         let digest = hex::encode(Sha256::digest(token.as_bytes()));
-        let pool = DbPool::from_ref(state);
+        let pool = state.pool.clone();
         let token = laks_db::tokens::get_by_hash(&pool, &digest)
             .await
             .map_err(|error| {

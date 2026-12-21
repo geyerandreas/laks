@@ -67,11 +67,13 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
             .expect("initial admin account should be created");
     }
 
-    let app = routes::create_router(AppState {
+    let state = Arc::new(AppState {
         pool: db_pool,
         storage,
         oauth2,
     });
+
+    let app = routes::create_router(state);
 
     let listener = match listener {
         Some(listener) => listener,

@@ -5,15 +5,15 @@ use laks_appstate::AppState;
 use laks_common::email_address::EmailAddress;
 use laks_common::user_name::UserName;
 use laks_db::users::User;
-use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
 /// Creates the user management routes
-pub fn create_routes() -> OpenApiRouter<AppState> {
+pub fn create_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         // User CRUD
         .routes(routes!(list_users, add))
@@ -83,8 +83,10 @@ impl From<UserUpdate> for laks_db::users::UserUpdate {
         (status = 500, description = "Internal server error"),
     ),
 )]
-async fn list_users(State(pool): State<DbPool>) -> Result<Json<Vec<UserPublic>>, StatusCode> {
-    let users = laks_db::users::get_all(&pool)
+async fn list_users(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<UserPublic>>, StatusCode> {
+    let users = laks_db::users::get_all(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
@@ -103,12 +105,12 @@ async fn list_users(State(pool): State<DbPool>) -> Result<Json<Vec<UserPublic>>,
     ),
 )]
 async fn add(
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Json(payload): Json<UserCreate>,
 ) -> Result<(StatusCode, Json<UserPublic>), StatusCode> {
     let user = laks_db::users::UserCreate::from(payload);
 
-    let x = laks_db::users::create(&pool, &user)
+    let x = laks_db::users::create(&state.pool, &user)
         .await
         // .map(|user| (StatusCode::CREATED, Json(user)))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -131,13 +133,15 @@ async fn add(
     ),
 )]
 pub async fn delete(
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    let deleted = laks_db::users::delete(&pool, &id).await.map_err(|error| {
-        tracing::error!(%error, "Failed to delete user");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let deleted = laks_db::users::delete(&state.pool, &id)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to delete user");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     if deleted {
         Ok(StatusCode::NO_CONTENT)
@@ -160,10 +164,10 @@ pub async fn delete(
     ),
 )]
 async fn get(
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::get(&pool, &id)
+    let user = laks_db::users::get(&state.pool, &id)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
 
@@ -184,11 +188,11 @@ async fn get(
     ),
 )]
 async fn update(
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
     Json(payload): Json<UserUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::update(&pool, &id, &payload.into())
+    let user = laks_db::users::update(&state.pool, &id, &payload.into())
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 

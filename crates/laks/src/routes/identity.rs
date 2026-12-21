@@ -9,9 +9,8 @@ use cookie::time::SignedDuration;
 use laks_appstate::AppState;
 use laks_auth::password::verify_password;
 use laks_common::{email_address::EmailAddress, user_name::UserName};
-use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
-use std::str::FromStr;
+use std::{str::FromStr, sync::Arc};
 use tower_cookies::{Cookie, Cookies};
 use url::Url;
 use utoipa::ToSchema;
@@ -26,7 +25,7 @@ const OAUTH_STATE_COOKIE_MAX_AGE: SignedDuration = SignedDuration::minutes(10);
 const GITHUB_PROVIDER_ID: &str = "github";
 
 /// Creates the identity routes.
-pub fn create_routes() -> OpenApiRouter<AppState> {
+pub fn create_routes() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(providers))
         .routes(routes!(github_login))
@@ -80,7 +79,7 @@ struct GitHubEmail {
     tag = "identity",
     responses((status = 200, description = "Enabled identity providers", body = ProvidersResponse))
 )]
-async fn providers(State(state): State<AppState>) -> Json<ProvidersResponse> {
+async fn providers(State(state): State<Arc<AppState>>) -> Json<ProvidersResponse> {
     Json(ProvidersResponse {
         github: state.oauth2.enabled,
     })
@@ -96,7 +95,7 @@ async fn providers(State(state): State<AppState>) -> Json<ProvidersResponse> {
     )
 )]
 async fn github_login(
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
     cookies: Cookies,
 ) -> Result<Redirect, StatusCode> {
     if !state.oauth2.enabled {
@@ -142,7 +141,7 @@ async fn github_login(
     )
 )]
 async fn github_callback(
-    State(state): State<AppState>,
+    State(state): State<Arc<AppState>>,
     cookies: Cookies,
     headers: HeaderMap,
     Query(query): Query<GitHubCallbackQuery>,
@@ -430,11 +429,11 @@ pub struct ResetPasswordRequest {
 )]
 pub async fn login(
     cookies: Cookies,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Json(payload): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, StatusCode> {
-    let user = laks_db::users::get_auth_credentials_by_email(&pool, &payload.email)
+    let user = laks_db::users::get_auth_credentials_by_email(&state.pool, &payload.email)
         .await
         .map_err(|error| {
             tracing::error!(%error, "Failed to fetch login credentials");
@@ -451,7 +450,7 @@ pub async fn login(
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok());
     laks_db::users::create_session(
-        &pool,
+        &state.pool,
         &user.user_id,
         &access_token,
         expires_at,
@@ -485,10 +484,10 @@ pub async fn login(
 )]
 pub async fn logout(
     AuthUser { session, .. }: AuthUser,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     cookies: Cookies,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let deleted = laks_db::users::delete_session(&pool, &session.id)
+    let deleted = laks_db::users::delete_session(&state.pool, &session.id)
         .await
         .map_err(|error| {
             tracing::error!(%error, "Failed to delete authentication session");
@@ -539,10 +538,10 @@ async fn me(AuthUser { user, .. }: AuthUser) -> Json<IdentityResponse> {
 )]
 async fn update_me(
     AuthUser { user_id, .. }: AuthUser,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Json(payload): Json<UserProfileUpdate>,
 ) -> Result<Json<IdentityResponse>, StatusCode> {
-    let user = laks_db::users::update(&pool, &user_id, &payload.into())
+    let user = laks_db::users::update(&state.pool, &user_id, &payload.into())
         .await
         .map_err(|error| match error {
             sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
@@ -654,14 +653,14 @@ async fn reset_password(Json(request): Json<ResetPasswordRequest>) -> StatusCode
     ),
 )]
 async fn register(
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Json(payload): Json<Register>,
 ) -> Result<(StatusCode, Json<RegisterResponse>), StatusCode> {
     let name = UserName::new(payload.name).map_err(|_| StatusCode::BAD_REQUEST)?;
     let email = EmailAddress::from_str(&payload.email).map_err(|_| StatusCode::BAD_REQUEST)?;
 
     laks_db::users::create(
-        &pool,
+        &state.pool,
         &laks_db::users::UserCreate {
             is_admin: false,
             name,
@@ -702,11 +701,11 @@ async fn register(
 )]
 async fn change_password(
     AuthUser { user_id, .. }: AuthUser,
-    State(pool): State<DbPool>,
+    State(state): State<Arc<AppState>>,
     Json(payload): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, StatusCode> {
     match crate::identity_service::change_password(
-        &pool,
+        &state.pool,
         &user_id,
         &payload.current_password,
         &payload.new_password,
