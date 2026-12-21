@@ -17,6 +17,22 @@ To start the development server you just run
 bacon run-long
 ```
 
+## Production container
+
+Pushing a `v*` tag publishes multi-platform images to
+`ghcr.io/geyerandreas/laks`, including versioned tags and `latest`. The image
+can also be published manually from the Actions tab. Set `LAKS_ADMIN_PASSWORD`
+before the first start and persist `/app/.laks` for the database and uploaded
+packages. GHCR packages are private by default; make the package public in
+GitHub package settings if anonymous pulls are needed:
+
+```sh
+docker run --publish 8080:8080 \
+  --env LAKS_ADMIN_PASSWORD \
+  --volume laks-data:/app/.laks \
+  ghcr.io/geyerandreas/laks:latest
+```
+
 ## Locking GitHub Actions
 
 Workflow action versions are tracked in `.github/workflows/actions.lock`. The
