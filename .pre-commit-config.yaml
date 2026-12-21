@@ -7,14 +7,19 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        priority: 0
       - id: end-of-file-fixer
+        priority: 0
       - id: check-yaml
+        priority: 0
       - id: check-added-large-files
+        priority: 0
 
   - repo: https://github.com/crate-ci/typos
     rev: v1.53.0
     hooks:
       - id: typos
+        priority: 0
 
   - repo: local
     hooks:
@@ -30,30 +35,35 @@ repos:
         language: system
         files: ^ui/
         pass_filenames: false
+        priority: 0
       - id: ui-lint
         name: UI lint
         entry: bun run --cwd ui lint
         language: system
         files: ^ui/
         pass_filenames: false
+        priority: 0
       - id: ui-typecheck
         name: UI typecheck
         entry: bun run --cwd ui typecheck
         language: system
         files: ^ui/
         pass_filenames: false
+        priority: 0
       - id: generate-api-types
         name: Generate API types
         entry: bun run --cwd ui generate:api-types
         language: system
         always_run: true
         pass_filenames: false
+        priority: 0
       - id: actions-lock
         name: Verify GitHub Actions lockfile
         entry: gh actions-lock --verify-local
         language: system
         always_run: true
         pass_filenames: false
+        priority: 0
 
   # zizmor detects security vulnerabilities in GitHub Actions workflows.
   # Additional configuration for the tool is found in `.github/zizmor.yml`
@@ -69,3 +79,4 @@ repos:
         name: Check conventional commit message
         args: ['^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9\-_]+\))?!?: .+']
         stages: [commit-msg]
+        priority: 0
