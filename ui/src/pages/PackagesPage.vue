@@ -6,6 +6,12 @@ import { usePackageList } from '@/composables/usePackages';
 const { data, isFetching, error } = usePackageList();
 const search = ref('');
 const uploadDateFilter = ref('all');
+const projectList = computed(() =>
+  Array.isArray(data.value?.projects) ? data.value.projects : [],
+);
+const hasInvalidResponse = computed(
+  () => data.value !== null && !Array.isArray(data.value.projects),
+);
 
 const dateFilters = [
   { label: 'Any upload date', value: 'all' },
@@ -37,7 +43,7 @@ const packages = computed<PackageRow[]>(() => {
   const now = Date.now();
   const filter = uploadDateFilter.value;
 
-  return (data.value?.projects ?? [])
+  return projectList.value
     .map((pkg) => ({
       id: pkg.name,
       name: pkg.name,
@@ -194,12 +200,20 @@ function formatUploadDate(uploadedAt: string | null) {
     />
 
     <UAlert
-      v-else-if="error"
+      v-else-if="error || hasInvalidResponse"
       icon="i-lucide-alert-circle"
       color="error"
       variant="soft"
-      title="Error Fetching Packages"
-      description="There was an error while fetching your packages. Please try again later."
+      :title="
+        hasInvalidResponse
+          ? 'Invalid Package Response'
+          : 'Error Fetching Packages'
+      "
+      :description="
+        hasInvalidResponse
+          ? 'The package list response was invalid. Please try again later.'
+          : 'There was an error while fetching your packages. Please try again later.'
+      "
       class="my-6"
     />
 
@@ -247,11 +261,9 @@ function formatUploadDate(uploadedAt: string | null) {
       icon="i-lucide-package"
       color="primary"
       variant="soft"
-      :title="
-        data?.projects.length ? 'No Matching Packages' : 'No Packages Found'
-      "
+      :title="projectList.length ? 'No Matching Packages' : 'No Packages Found'"
       :description="
-        data?.projects.length
+        projectList.length
           ? 'Try another package name or upload-date filter.'
           : 'You haven’t uploaded any packages yet.'
       "

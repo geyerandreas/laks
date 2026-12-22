@@ -5,7 +5,7 @@ import type { LaksProjectListJson, ProjectDetailsLaksJson } from '@/types/api';
 export const usePackageList = () => {
   const { state, isLoading, error } = useAsyncState(
     () =>
-      api<LaksProjectListJson>('/api/v1/registry/simple/', {
+      api<LaksProjectListJson>('/api/v1/registry/', {
         headers: { accept: 'application/vnd.laks.v1+json' },
       }),
     null,

@@ -127,4 +127,16 @@ describe('package list filtering', () => {
 
     expect(visiblePackageNames(wrapper)).toEqual(['delta-archive']);
   });
+
+  it('reports a response without a projects list as invalid', () => {
+    usePackageList.mockReturnValue({
+      data: ref({}),
+      isFetching: ref(false),
+      error: ref(null),
+    });
+
+    const wrapper = mountPage();
+
+    expect(wrapper.text()).toContain('Invalid Package Response');
+  });
 });
