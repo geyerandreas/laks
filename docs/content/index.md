@@ -12,45 +12,54 @@ not yet complete. Do not expose this development build to untrusted networks.
 
 ::u-page-hero
 
-## title
+#title
 
 The self-hosted Python package registry
 
-## description
+#description
 
 Build a private Python package workflow with a Rust/Axum backend, a modern
 Vue interface, SQLite-backed accounts and metadata, and PEP-compatible package
 routes.
 
-### #links :::u-button
-
-### color: neutral size: xl to: /getting-started/introduction trailing-icon: i-lucide-arrow-right
-
+#links
+  :::u-button
+  ---
+  color: neutral
+  size: xl
+  to: /getting-started/introduction
+  trailing-icon: i-lucide-arrow-right
+  ---
   Get started
   :::
 
-### :::u-button
-
-### color: neutral size: xl variant: outline to: /essentials/api trailing-icon: i-lucide-book-open
-
+  :::u-button
+  ---
+  color: neutral
+  size: xl
+  to: /essentials/api
+  trailing-icon: i-lucide-book-open
+  variant: outline
+  ---
   Explore the API
   :::
 ::
 
 ::u-page-section
 
-## title
+#title
 
 Built for modern Python tooling
 
-## description
+#description
 
 Use familiar package clients and publishing workflows with Laks package routes.
 
-### #features :::u-page-feature
-
-### icon: i-lucide-terminal
-
+#features
+  :::u-page-feature
+  ---
+  icon: i-lucide-terminal
+  ---
   #title
   PEP-compatible installs
 
@@ -59,10 +68,10 @@ Use familiar package clients and publishing workflows with Laks package routes.
   691 JSON responses.
   :::
 
-### :::u-page-feature
-
-### icon: i-lucide-package-plus
-
+  :::u-page-feature
+  ---
+  icon: i-lucide-package-plus
+  ---
   #title
   Token-based publishing
 
@@ -71,10 +80,10 @@ Use familiar package clients and publishing workflows with Laks package routes.
   publish command.
   :::
 
-### :::u-page-feature
-
-### icon: i-lucide-code-xml
-
+  :::u-page-feature
+  ---
+  icon: i-lucide-code-xml
+  ---
   #title
   Open API documentation
 
