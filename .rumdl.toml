@@ -1,0 +1,12 @@
+[global]
+flavor = "github"
+line-length = 120
+exclude = [
+  ".agents/skills/**",
+  "docs/content/index.md", # Nuxt MDC slots are parsed as duplicate Markdown headings.
+]
+
+[MD013]
+reflow = true
+code-blocks = false
+code-spans = false
