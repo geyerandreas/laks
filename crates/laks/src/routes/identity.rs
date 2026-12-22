@@ -659,7 +659,7 @@ async fn register(
     let name = UserName::new(payload.name).map_err(|_| StatusCode::BAD_REQUEST)?;
     let email = EmailAddress::from_str(&payload.email).map_err(|_| StatusCode::BAD_REQUEST)?;
 
-    laks_db::users::create(
+    let user = laks_db::users::create(
         &state.pool,
         &laks_db::users::UserCreate {
             is_admin: false,
@@ -669,7 +669,6 @@ async fn register(
         },
     )
     .await
-    .map(|user| (StatusCode::CREATED, Json(RegisterResponse::from(user))))
     .map_err(|error| match error {
         laks_db::error::DatabaseError::DatabaseError(sqlx::Error::Database(error))
             if error.is_unique_violation() =>
@@ -680,7 +679,22 @@ async fn register(
             tracing::error!(%error, "Failed to register user");
             StatusCode::INTERNAL_SERVER_ERROR
         }
-    })
+    })?;
+
+    if let Some(mailer) = &state.mailer {
+        if let Err(error) = mailer
+            .send(
+                user.email.as_ref(),
+                "Laks test email",
+                "<html><body><p>Test email from Laks.</p></body></html>",
+            )
+            .await
+        {
+            tracing::error!(%error, "Failed to send registration test email");
+        }
+    }
+
+    Ok((StatusCode::CREATED, Json(RegisterResponse::from(user))))
 }
 
 /// Change the authenticated user's password.
