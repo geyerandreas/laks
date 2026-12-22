@@ -21,6 +21,15 @@ repos:
       - id: typos
         priority: 0
 
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: v0.4.3
+    hooks:
+      - id: rumdl-check
+        args: [--fix]
+        priority: 0
+      - id: rumdl-fmt
+        priority: 1
+
   - repo: local
     hooks:
       - id: rustfmt

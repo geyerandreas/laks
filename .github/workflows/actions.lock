@@ -7,6 +7,10 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
         - 'crate-ci/typos@v1.53.0'
+    '.github/workflows/docs-ci.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'oven-sh/setup-bun@v2.2.0'
+        - 'rvben/rumdl@v0.4.2'
     '.github/workflows/labeler.yml':
         - 'actions/labeler@v7.0.0'
     '.github/workflows/pages.yml':
@@ -102,3 +106,8 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
+    'rvben/rumdl@v0.4.2':
+        ref: 'v0.4.2'
+        commit: 'sha1-237760b9734bb27a55594226f9a5aa91eeb33d90'
+        owner_id: 5196381
+        repo_id: 940812004
