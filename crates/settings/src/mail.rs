@@ -1,10 +1,12 @@
-use std::{env::VarError, num::ParseIntError};
+use std::{env::VarError, num::ParseIntError, str::FromStr};
 
 use laks_common::email_address::EmailAddress;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 const DEFAULT_PORT: u16 = 587;
+const DEFAULT_AUTHENTICATION: bool = true;
+const DEFAULT_TLS: MailTls = MailTls::StartTls;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -12,6 +14,8 @@ pub struct MailSettings {
     pub host: String,
     pub port: u16,
     pub from: String,
+    pub authentication: bool,
+    pub tls: MailTls,
     pub username: String,
     #[serde(skip_serializing)]
     pub password: Option<String>,
@@ -23,6 +27,8 @@ impl Default for MailSettings {
             host: String::new(),
             port: DEFAULT_PORT,
             from: String::new(),
+            authentication: DEFAULT_AUTHENTICATION,
+            tls: DEFAULT_TLS,
             username: String::new(),
             password: None,
         }
@@ -39,6 +45,8 @@ pub struct Smtp {
     pub host: String,
     pub port: u16,
     pub from: EmailAddress,
+    authentication: bool,
+    tls: MailTls,
     username: String,
     password: String,
 }
@@ -76,6 +84,8 @@ impl Mail {
                 from: from
                     .parse()
                     .map_err(|error| MailConfigError::InvalidFrom { error })?,
+                authentication: true,
+                tls: DEFAULT_TLS,
                 username: require_value("LAKS_SMTP_USERNAME", username.into())?,
                 password: require_value("LAKS_SMTP_PASSWORD", password.into())?,
             },
@@ -91,10 +101,14 @@ impl Mail {
         let from_env = lookup("LAKS_SMTP_FROM");
         let username_env = lookup("LAKS_SMTP_USERNAME");
         let password_env = lookup("LAKS_SMTP_PASSWORD");
+        let authentication_env = lookup("LAKS_SMTP_AUTHENTICATION");
+        let tls_env = lookup("LAKS_SMTP_TLS");
 
         let configured = !settings.host.is_empty()
             || settings.port != DEFAULT_PORT
             || !settings.from.is_empty()
+            || settings.authentication != DEFAULT_AUTHENTICATION
+            || settings.tls != DEFAULT_TLS
             || !settings.username.is_empty()
             || settings.password.is_some()
             || [
@@ -103,6 +117,8 @@ impl Mail {
                 &from_env,
                 &username_env,
                 &password_env,
+                &authentication_env,
+                &tls_env,
             ]
             .iter()
             .any(|value| !matches!(value, Err(VarError::NotPresent)));
@@ -130,22 +146,85 @@ impl Mail {
             }
         };
         let from = read_value("LAKS_SMTP_FROM", Some(settings.from.clone()), from_env)?;
-        let username = read_value(
-            "LAKS_SMTP_USERNAME",
-            Some(settings.username.clone()),
-            username_env,
-        )?;
-        let password = read_value(
-            "LAKS_SMTP_PASSWORD",
-            settings.password.clone(),
-            password_env,
-        )?;
+        let authentication = match authentication_env {
+            Ok(value) if value.trim().is_empty() => {
+                return Err(MailConfigError::Empty {
+                    name: "LAKS_SMTP_AUTHENTICATION",
+                });
+            }
+            Ok(value) => value
+                .parse()
+                .map_err(|error| MailConfigError::InvalidAuthentication { value, error })?,
+            Err(VarError::NotPresent) => settings.authentication,
+            Err(error) => {
+                return Err(MailConfigError::Unreadable {
+                    name: "LAKS_SMTP_AUTHENTICATION",
+                    error,
+                });
+            }
+        };
+        let tls = match tls_env {
+            Ok(value) if value.trim().is_empty() => {
+                return Err(MailConfigError::Empty {
+                    name: "LAKS_SMTP_TLS",
+                });
+            }
+            Ok(value) => value
+                .parse()
+                .map_err(|error| MailConfigError::InvalidTls { value, error })?,
+            Err(VarError::NotPresent) => settings.tls,
+            Err(error) => {
+                return Err(MailConfigError::Unreadable {
+                    name: "LAKS_SMTP_TLS",
+                    error,
+                });
+            }
+        };
 
-        Self::new(host, port, &from, username, password).map(Some)
+        if authentication {
+            let username = read_value(
+                "LAKS_SMTP_USERNAME",
+                Some(settings.username.clone()),
+                username_env,
+            )?;
+            let password = read_value(
+                "LAKS_SMTP_PASSWORD",
+                settings.password.clone(),
+                password_env,
+            )?;
+
+            let mut mail = Self::new(host, port, &from, username, password)?;
+            mail.smtp.tls = tls;
+            Ok(Some(mail))
+        } else {
+            Ok(Some(Self {
+                smtp: Smtp {
+                    host: require_value("LAKS_SMTP_HOST", host)?,
+                    port,
+                    from: from
+                        .parse()
+                        .map_err(|error| MailConfigError::InvalidFrom { error })?,
+                    authentication: false,
+                    tls,
+                    username: String::new(),
+                    password: String::new(),
+                },
+            }))
+        }
     }
 }
 
 impl Smtp {
+    #[must_use]
+    pub const fn authentication(&self) -> bool {
+        self.authentication
+    }
+
+    #[must_use]
+    pub const fn tls(&self) -> MailTls {
+        self.tls
+    }
+
     #[must_use]
     pub fn username(&self) -> &str {
         &self.username
@@ -156,6 +235,31 @@ impl Smtp {
         &self.password
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MailTls {
+    None,
+    StartTls,
+    Smtps,
+}
+
+impl FromStr for MailTls {
+    type Err = ParseMailTlsError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "none" => Ok(Self::None),
+            "starttls" => Ok(Self::StartTls),
+            "smtps" => Ok(Self::Smtps),
+            other => Err(ParseMailTlsError(other.to_owned())),
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+#[error("expected one of `none`, `starttls`, or `smtps`, got {0:?}")]
+pub struct ParseMailTlsError(String);
 
 // ponytail: one resolver covers ordinary settings and optional secrets.
 fn read_value(
@@ -198,6 +302,18 @@ pub enum MailConfigError {
         #[source]
         error: ParseIntError,
     },
+    #[error("LAKS_SMTP_AUTHENTICATION must be a boolean, got {value:?}")]
+    InvalidAuthentication {
+        value: String,
+        #[source]
+        error: std::str::ParseBoolError,
+    },
+    #[error("LAKS_SMTP_TLS must be `none`, `starttls`, or `smtps`, got {value:?}")]
+    InvalidTls {
+        value: String,
+        #[source]
+        error: ParseMailTlsError,
+    },
     #[error("LAKS_SMTP_FROM must be a valid email address")]
     InvalidFrom {
         #[source]
@@ -217,6 +333,8 @@ mod tests {
             host: "smtp.example.com".to_owned(),
             port: 2525,
             from: "sender@example.com".to_owned(),
+            authentication: true,
+            tls: super::MailTls::StartTls,
             username: "mailer".to_owned(),
             password: Some("configured-secret".to_owned()),
         };
@@ -244,6 +362,8 @@ mod tests {
             host: "configured.example.com".to_owned(),
             port: 25,
             from: "configured@example.com".to_owned(),
+            authentication: true,
+            tls: super::MailTls::StartTls,
             username: "configured-user".to_owned(),
             password: Some("configured-secret".to_owned()),
         };
@@ -251,6 +371,7 @@ mod tests {
             ("LAKS_SMTP_HOST", "override.example.com"),
             ("LAKS_SMTP_PORT", "465"),
             ("LAKS_SMTP_FROM", "override@example.com"),
+            ("LAKS_SMTP_TLS", "smtps"),
             ("LAKS_SMTP_USERNAME", "override-user"),
             ("LAKS_SMTP_PASSWORD", "secret"),
         ]);
@@ -267,6 +388,7 @@ mod tests {
         assert_eq!(mail.smtp.host, "override.example.com");
         assert_eq!(mail.smtp.port, 465);
         assert_eq!(mail.smtp.from.as_ref(), "override@example.com");
+        assert_eq!(mail.smtp.tls(), super::MailTls::Smtps);
         assert_eq!(mail.smtp.username(), "override-user");
         assert_eq!(mail.smtp.password(), "secret");
     }
@@ -280,6 +402,25 @@ mod tests {
                 .expect("missing SMTP settings should be accepted");
 
         assert!(mail.is_none());
+    }
+
+    #[test]
+    fn resolves_unauthenticated_smtp_without_credentials() {
+        let settings = MailSettings {
+            host: "127.0.0.1".to_owned(),
+            port: 1025,
+            from: "sender@example.com".to_owned(),
+            authentication: false,
+            tls: super::MailTls::None,
+            ..MailSettings::default()
+        };
+
+        let mail =
+            Mail::from_settings_and_lookup(&settings, |_| Err(std::env::VarError::NotPresent))
+                .expect("unauthenticated SMTP should resolve")
+                .expect("SMTP settings should be configured");
+
+        assert!(!mail.smtp.authentication());
     }
 
     #[test]

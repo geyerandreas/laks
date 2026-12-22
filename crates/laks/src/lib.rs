@@ -20,7 +20,7 @@ use laks_settings::{
     cli::ResolvedSettings,
     database::DbPool,
     log::{Log, LogFormat},
-    mail::Mail,
+    mail::{Mail, MailTls},
     setup::Setup,
 };
 use laks_storage::file::FileStorage;
@@ -158,13 +158,20 @@ fn init_storage(settings: &ResolvedSettings) -> FileStorage {
 fn init_mailer(settings: Option<&Mail>) -> Option<Mailer> {
     let settings = settings?;
     let smtp = &settings.smtp;
-    let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp.host)
-        .expect("SMTP host should be valid")
-        .port(smtp.port)
-        .credentials(Credentials::new(
+    let mut transport = match smtp.tls() {
+        MailTls::None => AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&smtp.host),
+        MailTls::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&smtp.host)
+            .expect("SMTP host should be valid for STARTTLS"),
+        MailTls::Smtps => AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp.host)
+            .expect("SMTP host should be valid for SMTPS"),
+    }
+    .port(smtp.port);
+    if smtp.authentication() {
+        transport = transport.credentials(Credentials::new(
             smtp.username().to_owned(),
             smtp.password().to_owned(),
         ));
+    }
 
     Some(Mailer {
         transport: transport.build(),
