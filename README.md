@@ -1,9 +1,15 @@
-# laks
+<div align="center"> <!-- rumdl-disable-line first-line-heading --> <!-- rumdl-disable-line no-inline-html -->
 
-**laks** (pronounced [lɑɡ̊s])
+# laks
 
 [![image](https://img.shields.io/pypi/l/ruff.svg)](https://github.com/astral-sh/ruff/blob/main/LICENSE)
 [![CI](https://github.com/geyerandreas/laks/actions/workflows/ci.yml/badge.svg)](https://github.com/geyerandreas/laks/actions/workflows/ci.yml)
+
+**[Getting Started](#getting-started) • [Documentation](https://geyerandreas.github.io/laks/)**
+
+pronounced [lɑɡ̊s]
+
+</div>
 
 ## Features
 
