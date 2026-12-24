@@ -6,7 +6,6 @@ on:
       - main
 
 permissions:
-  pull-requests: write
   contents: read
   security-events: write
 
