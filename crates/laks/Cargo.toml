@@ -16,6 +16,7 @@ clap.workspace = true
 cookie.workspace = true
 getrandom.workspace = true
 hex.workspace = true
+lettre.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 serde.workspace = true

@@ -94,7 +94,38 @@ To use this while developing, run the following:
 bacon run-long -- -c laks.toml
 ```
 
-### GitHub sign-in
+## SMTP
+
+SMTP settings are optional. The server starts without them, which is suitable
+for local development when email delivery is not being tested. To enable SMTP,
+configure the following in `laks.toml`:
+
+```toml
+[mail]
+host = "smtp.example.com"
+port = 587
+from = "Laks <no-reply@example.com>"
+authentication = true
+tls = "starttls"
+username = "mailer"
+password = "..."
+```
+
+`LAKS_SMTP_HOST`, `LAKS_SMTP_PORT`, `LAKS_SMTP_FROM`,
+`LAKS_SMTP_AUTHENTICATION`, `LAKS_SMTP_TLS`,
+`LAKS_SMTP_USERNAME`, and `LAKS_SMTP_PASSWORD` override their corresponding
+`laks.toml` values for container deployments. The password is omitted from
+serialized configuration output to avoid exposing it in `laks config show`.
+The root `laks.toml` is ignored by Git; verify that before committing.
+
+If any SMTP setting is provided, all required values must be present and valid;
+otherwise the server exits with an actionable configuration error. Email
+verification and password-reset endpoints are not implemented yet.
+`tls = "starttls"` is the production default (usually port 587).
+Use `tls = "smtps"` for implicit TLS (usually port 465), or `tls = "none"` only
+for a trusted local SMTP service such as Mailpit.
+
+## GitHub sign-in
 
 GitHub sign-in uses OAuth 2.0 authorization-code flow (GitHub does not provide
 an OIDC ID token for this flow). Configure a GitHub OAuth App with a callback
@@ -117,6 +148,16 @@ For local UI development, register
 `http://localhost:3000/api/v1/identity/github/callback` as the callback URL so
 the Vite `/api` proxy forwards the callback to the backend. Set
 `LAKS_COOKIE_SECURE=true` when serving the application over HTTPS.
+
+## Email templates
+
+Email templates are Vue files in `ui/src/emails`. Run `bun run dev` from
+`ui/` to preview them at `http://localhost:3001`.
+
+`bun run build` compiles email-safe HTML files into the ignored
+`crates/laks/templates` directory. Run it before any Cargo build or test
+because the Rust binary embeds those generated files. Docker and CI do this
+automatically.
 
 ## Contributing
 
