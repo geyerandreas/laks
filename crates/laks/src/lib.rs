@@ -1,6 +1,5 @@
 mod auth;
 mod identity_service;
-pub mod mail;
 mod openapi;
 mod registry;
 mod routes;
