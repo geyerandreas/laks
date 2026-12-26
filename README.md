@@ -7,13 +7,12 @@
 
 **[Getting Started](#getting-started) • [Documentation](https://geyerandreas.github.io/laks/)**
 
-pronounced [lɑɡ̊s]
-
 </div>
 
-## Features
-
-tba
+Self-hosted Python package registry with a modern web UI, management API, and
+support for GitHub sign-in. Laks is a Rust web application built with Axum and
+Tokio, and a Vue 3 frontend built with Vite. It is designed to be
+lightweight, fast, and easy to deploy.
 
 ## Getting Started
 
