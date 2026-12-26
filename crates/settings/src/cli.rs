@@ -72,7 +72,10 @@ pub fn parse_cli() -> CliResult {
 
     match cli.command {
         Commands::Start => CliResult::RunServer(ResolvedSettings {
-            settings: load_config(cli.config_file.as_ref()),
+            settings: match cli.config_file {
+                Some(config_file) => Settings::load_from(&config_file).unwrap_or_default(),
+                None => default.settings,
+            },
         }),
         Commands::Config {
             command: ConfigCommands::Init { output, force },
@@ -107,23 +110,6 @@ pub struct ResolvedSettings {
     pub settings: Settings,
 }
 
-fn load_config(custom_path: Option<&PathBuf>) -> Settings {
-    let path = custom_path
-        .cloned()
-        .unwrap_or_else(|| PathBuf::from("config.toml"));
-
-    if path.exists() {
-        let content = fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("Error reading config file {}: {}", path.display(), e));
-        toml::from_str(&content)
-            .unwrap_or_else(|e| panic!("Error parsing config file {}: {}", path.display(), e))
-    } else if let Some(custom_path) = custom_path {
-        panic!("Config file {} does not exist", custom_path.display());
-    } else {
-        Settings::default()
-    }
-}
-
 fn init_config(output: &PathBuf, force: bool) {
     if output.exists() && !force {
         eprintln!(
@@ -151,11 +137,7 @@ fn init_config(output: &PathBuf, force: bool) {
 }
 
 fn show_config(config: &PathBuf) {
-    let settings = if config.exists() {
-        load_config(Some(config))
-    } else {
-        Settings::default()
-    };
+    let settings = Settings::load_from(config).unwrap_or_default();
     match toml::to_string_pretty(&settings) {
         Ok(toml) => println!("{toml}"),
         Err(e) => {

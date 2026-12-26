@@ -108,6 +108,7 @@ configure the following in `laks.toml`:
 
 ```toml
 [mail]
+enabled = true
 host = "smtp.example.com"
 port = 587
 from = "Laks <no-reply@example.com>"
@@ -124,8 +125,10 @@ password = "..."
 serialized configuration output to avoid exposing it in `laks config show`.
 The root `laks.toml` is ignored by Git; verify that before committing.
 
-If any SMTP setting is provided, all required values must be present and valid;
-otherwise the server exits with an actionable configuration error. Email
+Mail is enabled by default when its settings are present. Set `enabled = false`
+to skip SMTP validation and disable mail delivery. When enabled, if any SMTP
+setting is provided, all required values must be present and valid; otherwise
+the server exits with an actionable configuration error. Email
 verification and password-reset endpoints are not implemented yet.
 `tls = "starttls"` is the production default (usually port 587).
 Use `tls = "smtps"` for implicit TLS (usually port 465), or `tls = "none"` only
