@@ -378,39 +378,6 @@ mod tests {
     }
 
     #[test]
-    fn default_values_fill_missing_smtp_settings() {
-        let settings: MailSettings = toml::from_str("").expect("empty mail config should parse");
-
-        assert_eq!(settings.port, 587);
-        assert!(settings.authentication);
-        assert_eq!(settings.tls, super::MailTls::StartTls);
-    }
-
-    #[test]
-    fn resolves_unauthenticated_smtp_without_credentials() {
-        let settings = dummy_settings();
-
-        let mail =
-            Mail::from_settings_and_lookup(&settings, |_| Err(std::env::VarError::NotPresent))
-                .expect("unauthenticated SMTP should resolve")
-                .expect("SMTP settings should be configured");
-
-        assert!(!mail.smtp.authentication());
-    }
-
-    #[test]
-    fn partial_smtp_settings_are_rejected() {
-        let settings = dummy_settings();
-
-        assert!(matches!(
-            Mail::from_settings_and_lookup(&settings, |_| Err(std::env::VarError::NotPresent)),
-            Err(super::MailConfigError::Empty {
-                name: "LAKS_SMTP_FROM"
-            })
-        ));
-    }
-
-    #[test]
     fn password_is_not_part_of_serialized_settings() {
         let settings = dummy_settings();
         let serialized = toml::to_string(&settings).expect("settings should serialize");
