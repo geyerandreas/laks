@@ -7,6 +7,10 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
         - 'crate-ci/typos@v1.53.0'
+    '.github/workflows/dependency-scan.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'github/codeql-action@v4.39.7'
+        - 'owasp/cve-lite-cli@v1.49.0'
     '.github/workflows/docs-ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'oven-sh/setup-bun@v2.2.0'
@@ -17,7 +21,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'
         - 'actions/deploy-pages@v5.0.1'
-        - 'actions/upload-pages-artifact@v5.0.0'
+        - 'actions/upload-pages-artifact@v5.0.1'
         - 'oven-sh/setup-bun@v2.2.0'
     '.github/workflows/publish-container.yml':
         - 'actions/checkout@v7.0.1'
@@ -54,18 +58,23 @@ dependencies:
         commit: 'sha1-bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13'
         owner_id: 44036562
         repo_id: 177139928
-    'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f':
-        ref: 'v7.0.0'
-        commit: 'sha1-bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
+    'actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e':
+        ref: 'v6.4.0'
+        commit: 'sha1-48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e'
+        owner_id: 44036562
+        repo_id: 189476904
+    'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a':
+        ref: 'v7.0.1'
+        commit: 'sha1-043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
         owner_id: 44036562
         repo_id: 192625955
-    'actions/upload-pages-artifact@v5.0.0':
-        ref: 'v5.0.0'
-        commit: 'sha1-fc324d3547104276b827a68afc52ff2a11cc49c9'
+    'actions/upload-pages-artifact@v5.0.1':
+        ref: 'v5.0.1'
+        commit: 'sha1-184611a949513b20f61dfa428290541c8711cfdf'
         owner_id: 44036562
         repo_id: 496012378
         uses:
-            - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
+            - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
     'astral-sh/setup-uv@v10.4.2':
         ref: 'v10.4.2'
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
@@ -96,6 +105,11 @@ dependencies:
         commit: 'sha1-f87e5991a6d7451dcb8d9637bfbc97413f497069'
         owner_id: 5429470
         repo_id: 288485773
+    'github/codeql-action@v4.39.7':
+        ref: 'v4.39.7'
+        commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
+        owner_id: 9919
+        repo_id: 259445878
     'github/gh-actions-lock@verify/v0.5.1':
         ref: 'verify/v0.5.1'
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
@@ -106,6 +120,13 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
+    'owasp/cve-lite-cli@v1.49.0':
+        ref: 'v1.49.0'
+        commit: 'sha1-d9bbc281a25c35ba37503faae19304f21656475f'
+        owner_id: 155815
+        repo_id: 1194046227
+        uses:
+            - 'actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e'
     'rvben/rumdl@v0.4.2':
         ref: 'v0.4.2'
         commit: 'sha1-237760b9734bb27a55594226f9a5aa91eeb33d90'

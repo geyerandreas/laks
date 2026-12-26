@@ -1,0 +1,47 @@
+name: Dependency Scan
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    runs-on: ubuntu-slim
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan dependencies
+        uses: OWASP/cve-lite-cli@v1.49.0
+        continue-on-error: true
+        with:
+          fail-on: high
+          sarif: "true"
+
+      - name: Strip incompatible partialFingerprints
+        if: always() && hashFiles('cve-lite-scan-*.sarif') != ''
+        run: |
+          for f in cve-lite-scan-*.sarif; do
+            jq 'del(.runs[].results[]?.partialFingerprints)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+          done
+
+      - name: Upload SARIF to GitHub
+        if: always() && hashFiles('cve-lite-scan-*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4.39.7
+        with:
+          sarif_file: ${{ github.workspace }}
