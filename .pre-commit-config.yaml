@@ -89,3 +89,11 @@ repos:
         args: ['^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9\-_]+\))?!?: .+']
         stages: [commit-msg]
         priority: 0
+
+  - repo: https://github.com/tombi-toml/tombi-pre-commit
+    rev: v1.12.7
+    hooks:
+      - id: tombi-format
+        priority: 0
+      - id: tombi-lint
+        priority: 1
