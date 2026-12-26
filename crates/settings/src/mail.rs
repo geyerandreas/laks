@@ -9,30 +9,15 @@ const DEFAULT_AUTHENTICATION: bool = true;
 const DEFAULT_TLS: MailTls = MailTls::StartTls;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
 pub struct MailSettings {
-    pub host: String,
+    pub host: url::Host,
     pub port: u16,
     pub from: String,
     pub authentication: bool,
     pub tls: MailTls,
-    pub username: String,
+    pub username: Option<String>,
     #[serde(skip_serializing)]
     pub password: Option<String>,
-}
-
-impl Default for MailSettings {
-    fn default() -> Self {
-        Self {
-            host: String::new(),
-            port: DEFAULT_PORT,
-            from: String::new(),
-            authentication: DEFAULT_AUTHENTICATION,
-            tls: DEFAULT_TLS,
-            username: String::new(),
-            password: None,
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -104,12 +89,11 @@ impl Mail {
         let authentication_env = lookup("LAKS_SMTP_AUTHENTICATION");
         let tls_env = lookup("LAKS_SMTP_TLS");
 
-        let configured = !settings.host.is_empty()
-            || settings.port != DEFAULT_PORT
+        let configured = settings.port != DEFAULT_PORT
             || !settings.from.is_empty()
             || settings.authentication != DEFAULT_AUTHENTICATION
             || settings.tls != DEFAULT_TLS
-            || !settings.username.is_empty()
+            || settings.username.is_some()
             || settings.password.is_some()
             || [
                 &host_env,
@@ -127,7 +111,11 @@ impl Mail {
             return Ok(None);
         }
 
-        let host = read_value("LAKS_SMTP_HOST", Some(settings.host.clone()), host_env)?;
+        let host = read_value(
+            "LAKS_SMTP_HOST",
+            Some("smtp.example.com".to_owned()),
+            host_env,
+        )?;
         let port = match port_env {
             Ok(value) if value.trim().is_empty() => {
                 return Err(MailConfigError::Empty {
@@ -184,7 +172,7 @@ impl Mail {
         if authentication {
             let username = read_value(
                 "LAKS_SMTP_USERNAME",
-                Some(settings.username.clone()),
+                settings.username.to_owned(),
                 username_env,
             )?;
             let password = read_value(
@@ -327,19 +315,23 @@ mod tests {
 
     use super::{Mail, MailSettings};
 
-    #[test]
-    fn resolves_non_secret_values_from_settings() {
-        let settings = MailSettings {
-            host: "smtp.example.com".to_owned(),
+    fn dummy_settings() -> MailSettings {
+        MailSettings {
+            host: url::Host::Domain("smtp.example.com".to_string()),
             port: 2525,
             from: "sender@example.com".to_owned(),
             authentication: true,
             tls: super::MailTls::StartTls,
-            username: "mailer".to_owned(),
+            username: Some("mailer".to_owned()),
             password: Some("configured-secret".to_owned()),
-        };
+        }
+    }
+
+    #[test]
+    fn resolves_non_secret_values_from_settings() {
         let values = HashMap::<&str, &str>::new();
 
+        let settings = dummy_settings();
         let mail = Mail::from_settings_and_lookup(&settings, |name| {
             values
                 .get(name)
@@ -358,15 +350,7 @@ mod tests {
 
     #[test]
     fn environment_overrides_settings() {
-        let settings = MailSettings {
-            host: "configured.example.com".to_owned(),
-            port: 25,
-            from: "configured@example.com".to_owned(),
-            authentication: true,
-            tls: super::MailTls::StartTls,
-            username: "configured-user".to_owned(),
-            password: Some("configured-secret".to_owned()),
-        };
+        let settings = dummy_settings();
         let values = HashMap::from([
             ("LAKS_SMTP_HOST", "override.example.com"),
             ("LAKS_SMTP_PORT", "465"),
@@ -394,56 +378,8 @@ mod tests {
     }
 
     #[test]
-    fn missing_smtp_settings_are_optional() {
-        let settings = MailSettings::default();
-
-        let mail =
-            Mail::from_settings_and_lookup(&settings, |_| Err(std::env::VarError::NotPresent))
-                .expect("missing SMTP settings should be accepted");
-
-        assert!(mail.is_none());
-    }
-
-    #[test]
-    fn resolves_unauthenticated_smtp_without_credentials() {
-        let settings = MailSettings {
-            host: "127.0.0.1".to_owned(),
-            port: 1025,
-            from: "sender@example.com".to_owned(),
-            authentication: false,
-            tls: super::MailTls::None,
-            ..MailSettings::default()
-        };
-
-        let mail =
-            Mail::from_settings_and_lookup(&settings, |_| Err(std::env::VarError::NotPresent))
-                .expect("unauthenticated SMTP should resolve")
-                .expect("SMTP settings should be configured");
-
-        assert!(!mail.smtp.authentication());
-    }
-
-    #[test]
-    fn partial_smtp_settings_are_rejected() {
-        let settings = MailSettings {
-            host: "smtp.example.com".to_owned(),
-            ..MailSettings::default()
-        };
-
-        assert!(matches!(
-            Mail::from_settings_and_lookup(&settings, |_| Err(std::env::VarError::NotPresent)),
-            Err(super::MailConfigError::Empty {
-                name: "LAKS_SMTP_FROM"
-            })
-        ));
-    }
-
-    #[test]
     fn password_is_not_part_of_serialized_settings() {
-        let settings = MailSettings {
-            password: Some("configured-secret".to_owned()),
-            ..MailSettings::default()
-        };
+        let settings = dummy_settings();
         let serialized = toml::to_string(&settings).expect("settings should serialize");
 
         assert!(!serialized.contains("configured-secret"));

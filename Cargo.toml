@@ -52,7 +52,7 @@ tower-cookies = { version = "0.11.0" }
 tower-http = { version = "0.7.1", features = ["cors", "fs", "trace"] }
 tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-url = { version = "2.5.8" }
+url = { version = "2.5.8", features = ["serde"] }
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-axum = { version = "0.3.0" }
 utoipa-swagger-ui = { version = "10.0.1", features = ["axum"] }

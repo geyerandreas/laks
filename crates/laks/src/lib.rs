@@ -20,6 +20,7 @@ use laks_settings::{
     database::DbPool,
     log::{Log, LogFormat},
     mail::{Mail, MailTls},
+    settings::Toggle,
     setup::Setup,
 };
 use laks_storage::file::FileStorage;
@@ -48,8 +49,14 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
 
     let storage = init_storage(&settings);
     let oauth2 = settings.settings.oauth2.clone();
-    let mail = Mail::from_settings(&settings.settings.mail).expect("SMTP settings should be valid");
-    let mailer = init_mailer(mail.as_ref());
+
+    let mailer = match settings.settings.mail.as_ref().and_then(Toggle::active) {
+        Some(mail_settings) => {
+            let mail = Mail::from_settings(mail_settings).expect("mail settings should be valid");
+            init_mailer(mail.as_ref())
+        }
+        None => None,
+    };
 
     let db_pool = settings
         .settings
