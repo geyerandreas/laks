@@ -49,6 +49,11 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
 
     let storage = init_storage(&settings);
     let oauth2 = settings.settings.oauth2.clone();
+    let email_verification = settings.settings.email_verification.clone();
+    if !email_verification.is_valid() {
+        tracing::error!("Invalid email verification configuration");
+        return;
+    }
 
     let mailer = match settings.settings.mail.as_ref().and_then(Toggle::active) {
         Some(mail_settings) => {
@@ -83,6 +88,8 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         storage,
         oauth2,
         mailer,
+        email_verification,
+        resend_limiter: laks_appstate::VerificationRateLimiter::default(),
     });
 
     let app = routes::create_router(state);

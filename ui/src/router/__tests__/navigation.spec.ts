@@ -46,4 +46,17 @@ describe('authentication navigation', () => {
     expect(auth.isAuthenticated.value).toBe(false);
     expect(auth.isLoggingOut.value).toBe(false);
   });
+
+  it('allows the verification page for both signed-in and signed-out users', async () => {
+    api.mockResolvedValue({});
+    await router.push('/verify-email?token=example');
+    expect(router.currentRoute.value.fullPath).toBe(
+      '/verify-email?token=example',
+    );
+    api.mockRejectedValue(new Error('unauthorized'));
+    await router.push('/verify-email?token=another');
+    expect(router.currentRoute.value.fullPath).toBe(
+      '/verify-email?token=another',
+    );
+  });
 });

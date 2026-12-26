@@ -111,11 +111,7 @@ impl Mail {
             return Ok(None);
         }
 
-        let host = read_value(
-            "LAKS_SMTP_HOST",
-            Some("smtp.example.com".to_owned()),
-            host_env,
-        )?;
+        let host = read_value("LAKS_SMTP_HOST", Some(settings.host.to_string()), host_env)?;
         let port = match port_env {
             Ok(value) if value.trim().is_empty() => {
                 return Err(MailConfigError::Empty {
@@ -317,7 +313,7 @@ mod tests {
 
     fn dummy_settings() -> MailSettings {
         MailSettings {
-            host: url::Host::Domain("smtp.example.com".to_string()),
+            host: url::Host::Ipv4(std::net::Ipv4Addr::LOCALHOST),
             port: 2525,
             from: "sender@example.com".to_owned(),
             authentication: true,
@@ -341,7 +337,7 @@ mod tests {
         .expect("SMTP settings should resolve")
         .expect("SMTP settings should be configured");
 
-        assert_eq!(mail.smtp.host, "smtp.example.com");
+        assert_eq!(mail.smtp.host, "127.0.0.1");
         assert_eq!(mail.smtp.port, 2525);
         assert_eq!(mail.smtp.from.as_ref(), "sender@example.com");
         assert_eq!(mail.smtp.username(), "mailer");

@@ -1250,6 +1250,8 @@ dependencies = [
  "laks-settings",
  "laks-storage",
  "lettre",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1281,12 +1283,14 @@ version = "0.1.2"
 dependencies = [
  "axum",
  "chrono",
+ "getrandom 0.4.4",
  "hex",
  "laks-auth",
  "laks-common",
  "laks-settings",
  "rand",
  "serde",
+ "sha2",
  "sqlx",
  "thiserror",
  "tokio",

@@ -36,6 +36,7 @@ export interface EmailRequest {
 
 export interface IdentityResponse {
   email: EmailAddress;
+  email_verified: boolean;
   name: string;
 }
 

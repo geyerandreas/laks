@@ -1,5 +1,6 @@
 use laks_settings::database::DbPool;
 
+pub mod email_verification;
 pub mod error;
 pub mod registry;
 pub mod tokens;
