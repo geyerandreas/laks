@@ -59,12 +59,12 @@ utoipa-swagger-ui = { version = "10.0.1", features = ["axum"] }
 uuid = { version = "1.29.3", features = ["serde", "v7"] }
 zip = { version = "9.6.0", default-features = false, features = ["deflate"] }
 
-laks-appstate = { path = "./crates/appstate/", version = "0.1.0" }
-laks-auth = { path = "./crates/auth", version = "0.1.0" }
-laks-common = { path = "./crates/common", version = "0.1.0" }
-laks-db = { path = "./crates/db", version = "0.1.0" }
-laks-settings = { path = "./crates/settings", version = "0.1.0" }
-laks-storage = { path = "./crates/storage/", version = "0.1.0" }
+laks-appstate = { path = "./crates/appstate/", version = "0.1.2" }
+laks-auth = { path = "./crates/auth", version = "0.1.2" }
+laks-common = { path = "./crates/common", version = "0.1.2" }
+laks-db = { path = "./crates/db", version = "0.1.2" }
+laks-settings = { path = "./crates/settings", version = "0.1.2" }
+laks-storage = { path = "./crates/storage/", version = "0.1.2" }
 
 [workspace.lints.clippy]
 arithmetic_side_effects = "deny"

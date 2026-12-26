@@ -3,7 +3,7 @@ flavor = "github"
 line-length = 120
 exclude = [
   ".agents/skills/**",
-  "docs/content/index.md", # Nuxt MDC slots are parsed as duplicate Markdown headings.
+  "docs/content/index.md",  # Nuxt MDC slots are parsed as duplicate Markdown headings.
 ]
 
 [MD013]
