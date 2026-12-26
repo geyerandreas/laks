@@ -15,7 +15,7 @@ pub struct MailSettings {
     pub from: String,
     pub authentication: bool,
     pub tls: MailTls,
-    pub username: String,
+    pub username: Option<String>,
     #[serde(skip_serializing)]
     pub password: Option<String>,
 }
@@ -93,7 +93,7 @@ impl Mail {
             || !settings.from.is_empty()
             || settings.authentication != DEFAULT_AUTHENTICATION
             || settings.tls != DEFAULT_TLS
-            || !settings.username.is_empty()
+            || settings.username.is_some()
             || settings.password.is_some()
             || [
                 &host_env,
@@ -172,7 +172,7 @@ impl Mail {
         if authentication {
             let username = read_value(
                 "LAKS_SMTP_USERNAME",
-                Some(settings.username.clone()),
+                settings.username.to_owned(),
                 username_env,
             )?;
             let password = read_value(
@@ -322,7 +322,7 @@ mod tests {
             from: "sender@example.com".to_owned(),
             authentication: true,
             tls: super::MailTls::StartTls,
-            username: "mailer".to_owned(),
+            username: Some("mailer".to_owned()),
             password: Some("configured-secret".to_owned()),
         }
     }

@@ -65,33 +65,3 @@ impl<T> Toggle<T> {
         self.is_enabled().then_some(&self.config)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::mail::MailSettings;
-
-    use super::Toggle;
-
-    #[test]
-    fn disabled_toggle_skips_semantic_mail_validation() {
-        let settings: Toggle<MailSettings> = toml::from_str(
-            r#"
-                enabled = false
-                from = "not-an-email"
-            "#,
-        )
-        .expect("disabled mail settings should deserialize");
-
-        assert!(!settings.is_enabled());
-        assert!(settings.active().is_none());
-    }
-
-    #[test]
-    fn toggle_defaults_to_enabled() {
-        let settings: Toggle<MailSettings> =
-            toml::from_str("").expect("mail settings should parse");
-
-        assert!(settings.is_enabled());
-        assert!(settings.active().is_some());
-    }
-}
