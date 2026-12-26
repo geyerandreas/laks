@@ -6,9 +6,6 @@ description.workspace = true
 repository.workspace = true
 license.workspace = true
 
-[lints]
-workspace = true
-
 [dependencies]
 bytes.workspace = true
 flate2.workspace = true
@@ -26,3 +23,6 @@ zip.workspace = true
 
 [dev-dependencies]
 serde_json = { version = "1.0.154" }
+
+[lints]
+workspace = true

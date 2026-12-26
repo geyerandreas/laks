@@ -6,10 +6,10 @@ description.workspace = true
 repository.workspace = true
 license.workspace = true
 
-[lints]
-workspace = true
-
 [dependencies]
 argon2.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+
+[lints]
+workspace = true
