@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui';
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/api';
+import { usePackageList } from '@/composables/usePackages';
 
 interface ApiToken {
   id: string;
@@ -19,7 +20,7 @@ interface TokenForm {
   expiresInDays: string;
   read: boolean;
   publish: boolean;
-  allowedPackages: string;
+  allowedPackages: string[];
 }
 
 const columns: TableColumn<ApiToken>[] = [
@@ -39,6 +40,16 @@ const expirationItems = [
 ];
 
 const toast = useToast();
+const {
+  data: packageData,
+  isFetching: isLoadingPackages,
+  error: packageError,
+} = usePackageList();
+const packageItems = computed(() =>
+  Array.isArray(packageData.value?.projects)
+    ? packageData.value.projects.map((pkg) => pkg.name)
+    : [],
+);
 const tokens = ref<ApiToken[]>([]);
 const isLoading = ref(true);
 const isSaving = ref(false);
@@ -54,7 +65,7 @@ const form = reactive<TokenForm>({
   expiresInDays: '90',
   read: true,
   publish: true,
-  allowedPackages: '',
+  allowedPackages: [],
 });
 
 async function loadTokens() {
@@ -74,7 +85,7 @@ function openCreateModal() {
   form.expiresInDays = '90';
   form.read = true;
   form.publish = true;
-  form.allowedPackages = '';
+  form.allowedPackages = [];
   errorMessage.value = '';
   isCreateModalOpen.value = true;
 }
@@ -104,11 +115,8 @@ async function createToken() {
         expiresInDays:
           form.expiresInDays === 'never' ? null : Number(form.expiresInDays),
         scopes,
-        allowedPackages: form.allowedPackages.trim()
+        allowedPackages: form.allowedPackages.length
           ? form.allowedPackages
-              .split(',')
-              .map((packageName) => packageName.trim())
-              .filter(Boolean)
           : null,
       },
     });
@@ -300,13 +308,27 @@ onMounted(loadTokens);
             </fieldset>
             <UFormField
               label="Allowed packages"
-              hint="Optional, comma-separated package names. Leave empty for any package."
+              hint="Optional"
+              help="Leave empty for any package."
             >
-              <UInput
+              <USelectMenu
                 v-model="form.allowedPackages"
+                :items="packageItems"
+                :loading="isLoadingPackages"
+                :search-input="{ placeholder: 'Search packages' }"
+                multiple
                 class="w-full"
-                placeholder="my-package, another-package"
+                placeholder="Select packages"
               />
+              <p
+                v-if="
+                  packageError ||
+                  (packageData && !Array.isArray(packageData.projects))
+                "
+                class="mt-1 text-sm text-error"
+              >
+                Unable to load packages. Reload the page to try again.
+              </p>
             </UFormField>
             <div class="flex justify-end gap-3 pt-2">
               <UButton
