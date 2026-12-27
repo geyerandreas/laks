@@ -305,6 +305,29 @@ pub enum MailConfigError {
     },
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmailVerificationSettings {
+    pub expires_minutes: u64,
+    pub frontend_base_url: String,
+}
+
+impl Default for EmailVerificationSettings {
+    fn default() -> Self {
+        Self {
+            expires_minutes: 1440,
+            frontend_base_url: "http://localhost:3000".to_owned(),
+        }
+    }
+}
+
+impl EmailVerificationSettings {
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        (15..=1440).contains(&self.expires_minutes)
+            && url::Url::parse(&self.frontend_base_url).is_ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;

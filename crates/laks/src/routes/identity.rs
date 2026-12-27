@@ -437,7 +437,7 @@ pub struct ChangePasswordRequest {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct EmailRequest {
-    pub email: String,
+    pub email: EmailAddress,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -653,6 +653,7 @@ async fn verify_email(
     tag = "identity",
     request_body = EmailRequest,
     responses(
+        (status = 202, description = "Verification email resent if eligible account exists"),
         (status = 501, description = "Email verification is not configured")
     ),
     security(
@@ -664,14 +665,12 @@ async fn resend_verification(
     Json(request): Json<EmailRequest>,
 ) -> (StatusCode, Json<GenericMessage>) {
     if state.resend_limiter.allow(&request.email) {
-        if let Ok(email) = EmailAddress::from_str(&request.email) {
-            if let Ok(Some(user)) = laks_db::users::get_by_email(&state.pool, &email).await {
-                if !user.email_verified {
-                    if let Err(error) =
-                        send_verification_email(&state, &user, state.mailer.as_ref()).await
-                    {
-                        tracing::error!(%error, "Failed to create resend verification email");
-                    }
+        if let Ok(Some(user)) = laks_db::users::get_by_email(&state.pool, &request.email).await {
+            if !user.email_verified {
+                if let Err(error) =
+                    send_verification_email(&state, &user, state.mailer.as_ref()).await
+                {
+                    tracing::error!(%error, "Failed to create resend verification email");
                 }
             }
         }

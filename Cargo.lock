@@ -1247,6 +1247,7 @@ dependencies = [
  "anyhow",
  "axum",
  "laks-auth",
+ "laks-common",
  "laks-settings",
  "laks-storage",
  "lettre",
