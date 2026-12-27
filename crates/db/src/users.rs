@@ -19,7 +19,7 @@ pub struct User {
     pub is_admin: bool,
 }
 
-#[derive(Clone, Debug, FromRow)]
+#[derive(Clone, FromRow)]
 pub struct Session {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -31,7 +31,23 @@ pub struct Session {
     pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, FromRow)]
+impl std::fmt::Debug for Session {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Session")
+            .field("id", &self.id)
+            .field("user_id", &self.user_id)
+            .field("token", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .field("ip_address", &self.ip_address)
+            .field("user_agent", &self.user_agent)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .finish()
+    }
+}
+
+#[derive(FromRow)]
 pub struct Account {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -48,6 +64,33 @@ pub struct Account {
     pub updated_at: DateTime<Utc>,
 }
 
+impl std::fmt::Debug for Account {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Account")
+            .field("id", &self.id)
+            .field("user_id", &self.user_id)
+            .field("account_id", &self.account_id)
+            .field("provider_id", &self.provider_id)
+            .field(
+                "access_token",
+                &self.access_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("access_token_expires_at", &self.access_token_expires_at)
+            .field("refresh_token_expires_at", &self.refresh_token_expires_at)
+            .field("scope", &self.scope)
+            .field("id_token", &self.id_token.as_ref().map(|_| "<redacted>"))
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .finish()
+    }
+}
+
 #[derive(Debug, FromRow)]
 pub struct Verification {
     pub id: Uuid,
@@ -58,20 +101,29 @@ pub struct Verification {
     pub updated_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, FromRow)]
+#[derive(FromRow)]
 pub struct AuthCredentials {
     pub user_id: Uuid,
     pub account_id: Uuid,
     pub password_hash: String,
 }
 
-#[derive(Debug)]
+impl std::fmt::Debug for AuthCredentials {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AuthCredentials")
+            .field("user_id", &self.user_id)
+            .field("account_id", &self.account_id)
+            .field("password_hash", &"<redacted>")
+            .finish()
+    }
+}
+
 pub enum OAuthUser {
     Authenticated(User),
     EmailInUse,
 }
 
-#[derive(Debug)]
 pub struct UserCreate {
     pub name: UserName,
     pub email: EmailAddress,
@@ -79,7 +131,18 @@ pub struct UserCreate {
     pub is_admin: bool,
 }
 
-#[derive(Debug)]
+impl std::fmt::Debug for UserCreate {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("UserCreate")
+            .field("name", &self.name)
+            .field("email", &self.email)
+            .field("password", &"<redacted>")
+            .field("is_admin", &self.is_admin)
+            .finish()
+    }
+}
+
 pub struct UserUpdate {
     pub name: Option<UserName>,
     pub email: Option<EmailAddress>,
@@ -108,12 +171,30 @@ pub async fn get(pool: &DbPool, id: &Uuid) -> Result<User, Error> {
             .fetch_one(pool)
             .await
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query_as::<_, User>(
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
+                   FROM users WHERE id = $1"#,
+            )
+            .bind(id)
+            .fetch_one(pool)
+            .await
+        }
     }
 }
 
 pub async fn get_by_email(pool: &DbPool, email: &EmailAddress) -> Result<Option<User>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, User>(
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
+                   FROM users WHERE email = $1"#,
+            )
+            .bind(email)
+            .fetch_optional(pool)
+            .await
+        }
+        DbPool::Postgres(pool) => {
             sqlx::query_as::<_, User>(
                 r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
                    FROM users WHERE email = $1"#,
@@ -145,6 +226,17 @@ pub async fn get_auth_credentials_by_email(
             .fetch_optional(pool)
             .await
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query_as::<_, AuthCredentials>(
+                "SELECT u.id AS user_id, a.id AS account_id, a.password AS password_hash
+                 FROM users AS u
+                 JOIN accounts AS a ON a.user_id = u.id
+                 WHERE u.email = $1 AND a.provider_id = 'credential' AND a.password IS NOT NULL",
+            )
+            .bind(email)
+            .fetch_optional(pool)
+            .await
+        }
     }
 }
 
@@ -158,6 +250,16 @@ pub async fn get_auth_credentials_by_id(
 ) -> Result<Option<AuthCredentials>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, AuthCredentials>(
+                "SELECT user_id, id AS account_id, password AS password_hash
+                 FROM accounts
+                 WHERE user_id = $1 AND provider_id = 'credential' AND password IS NOT NULL",
+            )
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+        }
+        DbPool::Postgres(pool) => {
             sqlx::query_as::<_, AuthCredentials>(
                 "SELECT user_id, id AS account_id, password AS password_hash
                  FROM accounts
@@ -239,11 +341,85 @@ pub async fn get_or_create_oauth_user(
             transaction.commit().await?;
             Ok(OAuthUser::Authenticated(user))
         }
+        DbPool::Postgres(pool) => {
+            if let Some(user) =
+                get_user_by_provider_account_pg(pool, provider_id, provider_account_id).await?
+            {
+                return Ok(OAuthUser::Authenticated(user));
+            }
+
+            let mut transaction = pool.begin().await?;
+            let user_id = random_id();
+            let user = sqlx::query_as::<_, User>(
+                "INSERT INTO users
+                 (id, name, email, email_verified, created_at, updated_at)
+                 VALUES ($1, $2, $3, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                 ON CONFLICT(email) DO NOTHING
+                 RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
+            )
+            .bind(user_id)
+            .bind(name)
+            .bind(email)
+            .fetch_optional(&mut *transaction)
+            .await?;
+
+            let Some(user) = user else {
+                transaction.rollback().await?;
+                return Ok(OAuthUser::EmailInUse);
+            };
+
+            let account_id = random_id();
+            let account_insert = sqlx::query(
+                "INSERT INTO accounts
+                 (id, user_id, account_id, provider_id, created_at, updated_at)
+                 VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                 ON CONFLICT(provider_id, account_id) DO NOTHING",
+            )
+            .bind(account_id)
+            .bind(user.id)
+            .bind(provider_account_id)
+            .bind(provider_id)
+            .execute(&mut *transaction)
+            .await?;
+
+            if account_insert.rows_affected() == 0 {
+                transaction.rollback().await?;
+                return get_user_by_provider_account_pg(pool, provider_id, provider_account_id)
+                    .await?
+                    .map(OAuthUser::Authenticated)
+                    .ok_or_else(|| {
+                        Error::Protocol(
+                            "OAuth account appeared concurrently but could not be fetched"
+                                .to_owned(),
+                        )
+                    });
+            }
+
+            transaction.commit().await?;
+            Ok(OAuthUser::Authenticated(user))
+        }
     }
 }
 
 async fn get_user_by_provider_account(
     pool: &sqlx::SqlitePool,
+    provider_id: &str,
+    provider_account_id: &str,
+) -> Result<Option<User>, Error> {
+    sqlx::query_as::<_, User>(
+        "SELECT u.id, u.email, u.name, u.email_verified, u.created_at, u.updated_at, u.is_admin
+         FROM users AS u
+         JOIN accounts AS a ON a.user_id = u.id
+         WHERE a.provider_id = $1 AND a.account_id = $2",
+    )
+    .bind(provider_id)
+    .bind(provider_account_id)
+    .fetch_optional(pool)
+    .await
+}
+
+async fn get_user_by_provider_account_pg(
+    pool: &sqlx::PgPool,
     provider_id: &str,
     provider_account_id: &str,
 ) -> Result<Option<User>, Error> {
@@ -271,6 +447,36 @@ pub async fn create(pool: &DbPool, user: &UserCreate) -> Result<User> {
 
     match pool {
         DbPool::Sqlite(pool) => {
+            let mut transaction = pool.begin().await?;
+            let created_user = sqlx::query_as::<_, User>(
+                "INSERT INTO users (id, name, email, email_verified, created_at, updated_at, is_admin)
+                   VALUES ($1, $2, $3, FALSE, $4, $4, $5)
+                   RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
+            )
+            .bind(&user_id)
+            .bind(&user.name)
+            .bind(&user.email)
+            .bind(now)
+            .bind(user.is_admin)
+            .fetch_one(&mut *transaction)
+            .await?;
+
+            sqlx::query(
+                "INSERT INTO accounts
+                 (id, user_id, account_id, provider_id, password, created_at, updated_at)
+                 VALUES ($1, $2, $2, 'credential', $3, $4, $4)",
+            )
+            .bind(account_id)
+            .bind(&user_id)
+            .bind(password_hash)
+            .bind(now)
+            .execute(&mut *transaction)
+            .await?;
+
+            transaction.commit().await?;
+            Ok(created_user)
+        }
+        DbPool::Postgres(pool) => {
             let mut transaction = pool.begin().await?;
             let created_user = sqlx::query_as::<_, User>(
                 "INSERT INTO users (id, name, email, email_verified, created_at, updated_at, is_admin)
@@ -333,6 +539,22 @@ pub async fn create_session(
             .fetch_one(pool)
             .await
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query_as::<_, Session>(
+                "INSERT INTO sessions
+                 (id, user_id, token, expires_at, ip_address, user_agent)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 RETURNING id, user_id, token, expires_at, ip_address, user_agent, created_at, updated_at",
+            )
+            .bind(id)
+            .bind(user_id)
+            .bind(token)
+            .bind(expires_at)
+            .bind(ip_address)
+            .bind(user_agent)
+            .fetch_one(pool)
+            .await
+        }
     }
 }
 
@@ -350,6 +572,14 @@ pub async fn get_session_by_token(pool: &DbPool, token: &str) -> Result<Option<S
         .bind(token)
         .fetch_optional(pool)
         .await,
+        DbPool::Postgres(pool) => sqlx::query_as::<_, Session>(
+            "SELECT id, user_id, token, expires_at, ip_address, user_agent, created_at, updated_at
+                 FROM sessions
+                 WHERE token = $1 AND expires_at > CURRENT_TIMESTAMP",
+        )
+        .bind(token)
+        .fetch_optional(pool)
+        .await,
     }
 }
 
@@ -360,6 +590,13 @@ pub async fn get_session_by_token(pool: &DbPool, token: &str) -> Result<Option<S
 pub async fn delete_session(pool: &DbPool, id: &Uuid) -> Result<bool, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            let result = sqlx::query("DELETE FROM sessions WHERE id = $1")
+                .bind(id)
+                .execute(pool)
+                .await?;
+            Ok(result.rows_affected() > 0)
+        }
+        DbPool::Postgres(pool) => {
             let result = sqlx::query("DELETE FROM sessions WHERE id = $1")
                 .bind(id)
                 .execute(pool)
@@ -407,6 +644,32 @@ pub async fn update_password_and_revoke_sessions(
             transaction.commit().await?;
             Ok(true)
         }
+        DbPool::Postgres(pool) => {
+            let mut transaction = pool.begin().await?;
+            let result = sqlx::query(
+                "UPDATE accounts
+                 SET password = $1, updated_at = CURRENT_TIMESTAMP
+                 WHERE id = $2 AND user_id = $3 AND password = $4",
+            )
+            .bind(password_hash)
+            .bind(account_id)
+            .bind(user_id)
+            .bind(current_password_hash)
+            .execute(&mut *transaction)
+            .await?;
+
+            if result.rows_affected() == 0 {
+                transaction.rollback().await?;
+                return Ok(false);
+            }
+
+            sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+                .bind(user_id)
+                .execute(&mut *transaction)
+                .await?;
+            transaction.commit().await?;
+            Ok(true)
+        }
     }
 }
 
@@ -417,6 +680,14 @@ pub async fn update_password_and_revoke_sessions(
 pub async fn get_all(pool: &DbPool) -> Result<Vec<User>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, User>(
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
+                   FROM users"#,
+            )
+            .fetch_all(pool)
+            .await
+        }
+        DbPool::Postgres(pool) => {
             sqlx::query_as::<_, User>(
                 r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
                    FROM users"#,
@@ -479,6 +750,52 @@ pub async fn update(pool: &DbPool, id: &Uuid, user: &UserUpdate) -> Result<User,
             transaction.commit().await?;
             Ok(updated)
         }
+        DbPool::Postgres(pool) => {
+            let mut transaction = pool.begin().await?;
+            let old_email =
+                sqlx::query_scalar::<_, EmailAddress>("SELECT email FROM users WHERE id = $1")
+                    .bind(id)
+                    .fetch_optional(&mut *transaction)
+                    .await?
+                    .ok_or(Error::RowNotFound)?;
+
+            let email_changed = user
+                .email
+                .as_ref()
+                .is_some_and(|email| email.as_ref() != old_email.as_ref());
+
+            let updated = sqlx::query_as::<_, User>(
+                "UPDATE users
+                   SET name = COALESCE($1, name),
+                       email = COALESCE($2, email),
+                       email_verified = CASE WHEN $5 THEN FALSE ELSE email_verified END,
+                       is_admin = COALESCE($3, is_admin),
+                       updated_at = CURRENT_TIMESTAMP
+                   WHERE id = $4
+                   RETURNING id, email, name, email_verified, created_at, updated_at, is_admin",
+            )
+            .bind(&user.name)
+            .bind(&user.email)
+            .bind(user.is_admin)
+            .bind(id)
+            .bind(email_changed)
+            .fetch_one(&mut *transaction)
+            .await?;
+
+            if email_changed {
+                sqlx::query(
+                    "UPDATE email_verification_tokens
+                     SET used_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND used_at IS NULL",
+                )
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?;
+            }
+
+            transaction.commit().await?;
+            Ok(updated)
+        }
     }
 }
 
@@ -486,9 +803,16 @@ pub async fn update(pool: &DbPool, id: &Uuid, user: &UserUpdate) -> Result<User,
 ///
 /// # Errors
 /// Returns an error if the database operation fails.
-pub async fn delete(pool: &DbPool, id: &str) -> Result<bool, Error> {
+pub async fn delete(pool: &DbPool, id: &Uuid) -> Result<bool, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            let result = sqlx::query("DELETE FROM users WHERE id = $1")
+                .bind(id)
+                .execute(pool)
+                .await?;
+            Ok(result.rows_affected() > 0)
+        }
+        DbPool::Postgres(pool) => {
             let result = sqlx::query("DELETE FROM users WHERE id = $1")
                 .bind(id)
                 .execute(pool)
@@ -505,6 +829,10 @@ pub async fn delete(pool: &DbPool, id: &str) -> Result<bool, Error> {
 pub async fn no_user_exists(pool: &DbPool) -> Result<bool> {
     match pool {
         DbPool::Sqlite(pool) => sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM users)")
+            .fetch_one(pool)
+            .await
+            .map_err(Into::into),
+        DbPool::Postgres(pool) => sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM users)")
             .fetch_one(pool)
             .await
             .map_err(Into::into),

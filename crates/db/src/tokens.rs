@@ -54,6 +54,25 @@ pub async fn create(pool: &DbPool, request: CreateToken<'_>) -> Result<ApiToken,
             .fetch_one(pool)
             .await
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query_as::<_, ApiToken>(
+                "INSERT INTO api_tokens
+                 (id, user_id, name, token_prefix, token_hash, scopes, allowed_packages, expires_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                 RETURNING id, user_id, org_id, name, token_prefix, token_hash, scopes,
+                           allowed_packages, expires_at, last_used_at, created_at",
+            )
+            .bind(id)
+            .bind(request.user_id)
+            .bind(request.name)
+            .bind(request.token_prefix)
+            .bind(request.token_hash)
+            .bind(Json(request.scopes))
+            .bind(request.allowed_packages.map(Json))
+            .bind(request.expires_at)
+            .fetch_one(pool)
+            .await
+        }
     }
 }
 
@@ -64,6 +83,18 @@ pub async fn create(pool: &DbPool, request: CreateToken<'_>) -> Result<ApiToken,
 pub async fn list_by_user(pool: &DbPool, user_id: &Uuid) -> Result<Vec<ApiToken>, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, ApiToken>(
+                "SELECT id, user_id, org_id, name, token_prefix, token_hash, scopes,
+                        allowed_packages, expires_at, last_used_at, created_at
+                 FROM api_tokens
+                 WHERE user_id = $1
+                 ORDER BY created_at DESC, id DESC",
+            )
+            .bind(user_id)
+            .fetch_all(pool)
+            .await
+        }
+        DbPool::Postgres(pool) => {
             sqlx::query_as::<_, ApiToken>(
                 "SELECT id, user_id, org_id, name, token_prefix, token_hash, scopes,
                         allowed_packages, expires_at, last_used_at, created_at
@@ -96,6 +127,18 @@ pub async fn get_by_hash(pool: &DbPool, token_hash: &str) -> Result<Option<ApiTo
             .fetch_optional(pool)
             .await
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query_as::<_, ApiToken>(
+                "SELECT id, user_id, org_id, name, token_prefix, token_hash, scopes,
+                        allowed_packages, expires_at, last_used_at, created_at
+                 FROM api_tokens
+                 WHERE token_hash = $1
+                   AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)",
+            )
+            .bind(token_hash)
+            .fetch_optional(pool)
+            .await
+        }
     }
 }
 
@@ -113,6 +156,14 @@ pub async fn touch(pool: &DbPool, id: &Uuid, last_used_at: DateTime<Utc>) -> Res
                 .await?;
             Ok(())
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query("UPDATE api_tokens SET last_used_at = $1 WHERE id = $2")
+                .bind(last_used_at)
+                .bind(id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        }
     }
 }
 
@@ -123,6 +174,14 @@ pub async fn touch(pool: &DbPool, id: &Uuid, last_used_at: DateTime<Utc>) -> Res
 pub async fn delete_by_user(pool: &DbPool, id: &Uuid, user_id: &Uuid) -> Result<bool, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
+            let result = sqlx::query("DELETE FROM api_tokens WHERE id = $1 AND user_id = $2")
+                .bind(id)
+                .bind(user_id)
+                .execute(pool)
+                .await?;
+            Ok(result.rows_affected() > 0)
+        }
+        DbPool::Postgres(pool) => {
             let result = sqlx::query("DELETE FROM api_tokens WHERE id = $1 AND user_id = $2")
                 .bind(id)
                 .bind(user_id)
@@ -149,7 +208,9 @@ mod tests {
         crate::migrate(&pool).await?;
 
         let user_id = Uuid::now_v7();
-        let DbPool::Sqlite(sqlite_pool) = &pool;
+        let DbPool::Sqlite(sqlite_pool) = &pool else {
+            unreachable!("test pool is always sqlite")
+        };
         sqlx::query(
             "INSERT INTO users (id, name, email) VALUES ($1, 'Token User', 'token@example.com')",
         )

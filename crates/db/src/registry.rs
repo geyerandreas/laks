@@ -110,6 +110,15 @@ pub async fn get_package(
         .fetch_one(pool)
         .await
         .map_err(|_| ProjectDatabaseError::ProjectNotFound(package_name.into())),
+        DbPool::Postgres(pool) => sqlx::query_as::<_, Package>(
+            "SELECT id, package_name AS name, normalized_name,
+                created_at::text AS created_at, updated_at::text AS updated_at
+         FROM packages WHERE normalized_name = $1",
+        )
+        .bind(&package_name)
+        .fetch_one(pool)
+        .await
+        .map_err(|_| ProjectDatabaseError::ProjectNotFound(package_name.into())),
     }
 }
 
@@ -136,12 +145,36 @@ pub async fn get_package_files(
         .fetch_all(pool)
         .await
         .map_err(|_| ProjectDatabaseError::NoPackageFilesFound),
+        DbPool::Postgres(pool) => sqlx::query_as(
+            "SELECT rf.id, rf.release_id, rf.file_name AS filename,
+                rf.package_type, rf.python_version, rf.abi_tag, rf.platform_tag,
+                rf.size_bytes, rf.sha256_digest, rf.sha256_digest AS sha256_hash,
+                rf.md5_digest, rf.storage_path, rf.storage_path AS file_path,
+                rf.has_metadata, rf.metadata_sha256, rf.uploaded_at::text AS uploaded_at,
+                r.requires_python, r.release_version, r.is_yanked, r.yanked_reason,
+                r.summary, r.description_text, r.description_content_type,
+                r.author, r.author_email, r.license
+         FROM release_files rf
+         JOIN releases r ON r.id = rf.release_id
+         WHERE r.package_id = $1
+         ORDER BY rf.uploaded_at DESC, rf.file_name",
+        )
+        .bind(package_id)
+        .fetch_all(pool)
+        .await
+        .map_err(|_| ProjectDatabaseError::NoPackageFilesFound),
     }
 }
 
 pub async fn get_packages(pool: &DbPool) -> Result<Vec<String>, ProjectDatabaseError> {
     match pool {
         DbPool::Sqlite(pool) => {
+            sqlx::query_scalar("SELECT package_name FROM packages ORDER BY package_name ASC")
+                .fetch_all(pool)
+                .await
+                .map_err(|_| ProjectDatabaseError::NoPackagesFound)
+        }
+        DbPool::Postgres(pool) => {
             sqlx::query_scalar("SELECT package_name FROM packages ORDER BY package_name ASC")
                 .fetch_all(pool)
                 .await
@@ -185,6 +218,37 @@ pub async fn get_package_summaries(
         .fetch_all(pool)
         .await
         .map_err(|_| ProjectDatabaseError::NoPackagesFound),
+        DbPool::Postgres(pool) => sqlx::query_as(
+            "SELECT p.package_name AS name,
+                (
+                    SELECT r.release_version
+                    FROM releases r
+                    JOIN release_files rf ON rf.release_id = r.id
+                    WHERE r.package_id = p.id
+                    ORDER BY rf.uploaded_at DESC, rf.id DESC
+                    LIMIT 1
+                ) AS latest_version,
+                (
+                    SELECT rf.uploaded_at::text
+                    FROM releases r
+                    JOIN release_files rf ON rf.release_id = r.id
+                    WHERE r.package_id = p.id
+                    ORDER BY rf.uploaded_at DESC, rf.id DESC
+                    LIMIT 1
+                ) AS uploaded_at,
+                (
+                    SELECT COALESCE(SUM(d.download_count), 0)
+                    FROM releases r
+                    JOIN release_files rf ON rf.release_id = r.id
+                    JOIN daily_file_downloads d ON d.file_id = rf.id
+                    WHERE r.package_id = p.id
+                ) AS total_downloads
+         FROM packages p
+         ORDER BY p.package_name ASC",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(|_| ProjectDatabaseError::NoPackagesFound),
     }
 }
 
@@ -200,6 +264,20 @@ pub async fn add_package(
         VALUES ($1, $2)
         ON CONFLICT(normalized_name) DO UPDATE SET package_name = excluded.package_name
         RETURNING id, package_name AS name, normalized_name, created_at, updated_at",
+            )
+            .bind(package_name)
+            .bind(normalized_name.as_str())
+            .fetch_one(pool)
+            .await?;
+            Ok(result)
+        }
+        DbPool::Postgres(pool) => {
+            let result = sqlx::query_as(
+                "INSERT INTO packages (package_name, normalized_name)
+        VALUES ($1, $2)
+        ON CONFLICT(normalized_name) DO UPDATE SET package_name = excluded.package_name
+        RETURNING id, package_name AS name, created_at::text AS created_at,
+                  updated_at::text AS updated_at, normalized_name",
             )
             .bind(package_name)
             .bind(normalized_name.as_str())
@@ -237,6 +315,35 @@ pub async fn add_release(
             license = excluded.license,
             requires_python = excluded.requires_python
          RETURNING *",
+        )
+        .bind(package_id)
+        .bind(version)
+        .bind(summary)
+        .bind(description_text)
+        .bind(description_content_type)
+        .bind(author)
+        .bind(author_email)
+        .bind(license)
+        .bind(requires_python)
+        .fetch_one(pool)
+        .await
+        .map_err(ProjectDatabaseError::from),
+        DbPool::Postgres(pool) => sqlx::query_as(
+            "INSERT INTO releases
+            (package_id, release_version, summary, description_text,
+             description_content_type, author, author_email, license, requires_python)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT(package_id, release_version) DO UPDATE SET
+            summary = excluded.summary,
+            description_text = excluded.description_text,
+            description_content_type = excluded.description_content_type,
+            author = excluded.author,
+            author_email = excluded.author_email,
+            license = excluded.license,
+            requires_python = excluded.requires_python
+         RETURNING id, package_id, release_version, summary, description_text,
+                   description_content_type, author, author_email, license,
+                   requires_python, is_yanked, yanked_reason, created_at::text AS created_at",
         )
         .bind(package_id)
         .bind(version)
@@ -292,6 +399,45 @@ pub async fn add_release_file(
                    storage_path, storage_path AS file_path, has_metadata,
                    metadata_sha256, uploaded_at,
                    NULL AS requires_python",
+        )
+        .bind(release_id)
+        .bind(filename)
+        .bind(package_type)
+        .bind(python_version)
+        .bind(abi_tag)
+        .bind(platform_tag)
+        .bind(size_bytes)
+        .bind(sha256_digest)
+        .bind(md5_digest)
+        .bind(storage_path)
+        .bind(has_metadata)
+        .bind(metadata_sha256)
+        .fetch_one(pool)
+        .await
+        .map_err(ProjectDatabaseError::from),
+        DbPool::Postgres(pool) => sqlx::query_as(
+            "INSERT INTO release_files
+            (release_id, file_name, package_type, python_version, abi_tag, platform_tag,
+             size_bytes, sha256_digest, md5_digest, storage_path, has_metadata, metadata_sha256)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT(file_name) DO UPDATE SET
+            release_id = excluded.release_id,
+            package_type = excluded.package_type,
+            python_version = excluded.python_version,
+            abi_tag = excluded.abi_tag,
+            platform_tag = excluded.platform_tag,
+            size_bytes = excluded.size_bytes,
+            sha256_digest = excluded.sha256_digest,
+            md5_digest = excluded.md5_digest,
+            storage_path = excluded.storage_path,
+            has_metadata = excluded.has_metadata,
+            metadata_sha256 = excluded.metadata_sha256
+         RETURNING id, release_id, file_name AS filename,
+                   package_type, python_version, abi_tag, platform_tag, size_bytes,
+                   sha256_digest, sha256_digest AS sha256_hash, md5_digest,
+                   storage_path, storage_path AS file_path, has_metadata,
+                   metadata_sha256, uploaded_at::text AS uploaded_at,
+                   NULL::text AS requires_python",
         )
         .bind(release_id)
         .bind(filename)
@@ -379,6 +525,19 @@ pub async fn set_release_yanked(
         .await
         .map(|result| result.rows_affected() > 0)
         .map_err(ProjectDatabaseError::from),
+        DbPool::Postgres(pool) => sqlx::query(
+            "UPDATE releases
+             SET is_yanked = $3, yanked_reason = $4
+             WHERE package_id = $1 AND release_version = $2",
+        )
+        .bind(package_id)
+        .bind(version)
+        .bind(yanked)
+        .bind(if yanked { reason } else { None })
+        .execute(pool)
+        .await
+        .map(|result| result.rows_affected() > 0)
+        .map_err(ProjectDatabaseError::from),
     }
 }
 
@@ -389,6 +548,15 @@ pub async fn delete_release(
 ) -> Result<bool, ProjectDatabaseError> {
     match pool {
         DbPool::Sqlite(pool) => {
+            sqlx::query("DELETE FROM releases WHERE package_id = $1 AND release_version = $2")
+                .bind(package_id)
+                .bind(version)
+                .execute(pool)
+                .await
+                .map(|result| result.rows_affected() > 0)
+                .map_err(ProjectDatabaseError::from)
+        }
+        DbPool::Postgres(pool) => {
             sqlx::query("DELETE FROM releases WHERE package_id = $1 AND release_version = $2")
                 .bind(package_id)
                 .bind(version)

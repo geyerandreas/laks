@@ -99,6 +99,59 @@ To use this while developing, run the following:
 bacon run-long -- -c laks.toml
 ```
 
+### Database
+
+Laks supports SQLite (the default, zero-configuration backend) and
+PostgreSQL. Each backend has its own migrations directory
+(`crates/db/migrations/sqlite` and `crates/db/migrations/postgres`); the
+active backend's migrations run automatically at startup.
+
+```toml
+[database]
+type = "sqlite"
+path = "./.laks/laks.sqlite"
+```
+
+```toml
+[database]
+type = "postgres"
+host = "localhost"
+port = 5432
+database = "laks"
+user = "laks"
+password = "..."
+sslmode = "prefer"
+```
+
+Like mail credentials, the Postgres password is omitted from `laks config
+show`, `config init`, and the settings API; set it through the config file or
+an environment variable. `sslmode` accepts `disable`, `allow`, `prefer`
+(default), `require`, `verify-ca`, and `verify-full`.
+
+Configuration precedence is **environment variable > `laks.toml` > built-in
+defaults**. `LAKS_DATABASE_TYPE` switches the active backend outright; when
+set, unset per-field variables fall back to that backend's defaults rather
+than leftover values from the other backend.
+
+| Environment variable     | Overrides                  |
+| ------------------------ | --------------------------- |
+| `LAKS_DATABASE_TYPE`     | `database.type` (`sqlite` or `postgres`) |
+| `LAKS_SQLITE_PATH`       | `database.path` (sqlite)   |
+| `LAKS_POSTGRES_HOST`     | `database.host` (postgres) |
+| `LAKS_POSTGRES_PORT`     | `database.port` (postgres) |
+| `LAKS_POSTGRES_DATABASE` | `database.database` (postgres) |
+| `LAKS_POSTGRES_USER`     | `database.user` (postgres) |
+| `LAKS_POSTGRES_PASSWORD` | `database.password` (postgres) |
+| `LAKS_POSTGRES_SSLMODE`  | `database.sslmode` (postgres) |
+
+Administrators can also review and update the database configuration from the
+web UI (**Settings → Database**) or directly via the management API:
+`GET`/`PUT /api/v1/settings/database` and
+`POST /api/v1/settings/database/test-connection` (all admin-only). The UI and
+API report which fields are currently pinned by an environment variable, and
+flag when a saved change requires a restart to take effect — changing the
+backend type or connection details never reconnects a running process.
+
 ## Email providers
 
 Mail delivery is optional. Set `provider` to `smtp` (the default), `resend`, or

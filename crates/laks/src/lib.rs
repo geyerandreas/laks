@@ -7,6 +7,7 @@ mod token_auth;
 
 use std::{
     net::SocketAddr,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -36,23 +37,30 @@ use lettre::{
 use tracing::{error, info, trace};
 use tracing_subscriber::fmt::format;
 
-pub async fn run_server(settings: ResolvedSettings) {
-    run_server_inner(settings, None).await;
+/// Default path settings persist to when the server is started without an
+/// explicit `--config`/`-c` file (i.e. running purely on in-memory defaults).
+const DEFAULT_CONFIG_PATH: &str = "config.toml";
+
+pub async fn run_server(settings: ResolvedSettings) -> bool {
+    run_server_inner(settings, None).await
 }
 
 pub async fn run_server_with_listener(
     settings: ResolvedSettings,
     listener: tokio::net::TcpListener,
-) {
-    run_server_inner(settings, Some(listener)).await;
+) -> bool {
+    run_server_inner(settings, Some(listener)).await
 }
 
-async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::net::TcpListener>) {
+async fn run_server_inner(
+    settings: ResolvedSettings,
+    listener: Option<tokio::net::TcpListener>,
+) -> bool {
     init_tracing(&settings.settings.log);
 
     if let Err(error) = settings.settings.oauth2.validate() {
         tracing::error!(%error, "Invalid OAuth2 configuration");
-        return;
+        return false;
     }
 
     let storage = init_storage(&settings);
@@ -60,7 +68,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
     let email_verification = settings.settings.email_verification.clone();
     if !email_verification.is_valid() {
         tracing::error!("Invalid email verification configuration");
-        return;
+        return false;
     }
 
     let email_provider = settings
@@ -74,16 +82,36 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
                 .map(init_email_provider)
         });
 
-    let db_pool = settings
-        .settings
-        .database
-        .connect()
-        .await
-        .expect("successful database connect");
+    let (database_config, database_env_overrides) = match settings.settings.database.resolve_env() {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            tracing::error!(%error, "Invalid database environment configuration");
+            return false;
+        }
+    };
+    if let Err(error) = database_config.validate() {
+        tracing::error!(%error, "Invalid database configuration");
+        return false;
+    }
 
-    laks_db::migrate(&db_pool)
-        .await
-        .expect("successful database migration");
+    let config_path = settings
+        .config_path
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+    let persisted_database_config = settings.settings.database.clone();
+
+    let db_pool = match database_config.connect().await {
+        Ok(pool) => pool,
+        Err(error) => {
+            tracing::error!(%error, "Failed to connect to the database");
+            return false;
+        }
+    };
+
+    if let Err(error) = laks_db::migrate(&db_pool).await {
+        tracing::error!(%error, "Failed to apply database migrations");
+        return false;
+    }
 
     let email_outbox_cipher = PayloadCipher::from_env()
         .or_else(|| email_provider.is_none().then(PayloadCipher::generate));
@@ -94,14 +122,29 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         );
     }
 
-    if laks_db::users::no_user_exists(&db_pool)
-        .await
-        .expect("users table should be searchable")
-    {
-        add_initial_admin_account(&db_pool, settings.settings.setup)
-            .await
-            .expect("initial admin account should be created");
+    match laks_db::users::no_user_exists(&db_pool).await {
+        Ok(true) => {
+            if let Err(error) = add_initial_admin_account(&db_pool, settings.settings.setup).await {
+                tracing::error!(%error, "Failed to create the initial administrator account");
+                return false;
+            }
+        }
+        Ok(false) => {}
+        Err(error) => {
+            tracing::error!(%error, "Failed to check whether an administrator account exists");
+            return false;
+        }
     }
+
+    let database_settings = Arc::new(laks_appstate::DatabaseSettingsState {
+        config_path,
+        active: database_config.clone(),
+        env_overrides: database_env_overrides,
+        persisted: tokio::sync::RwLock::new(laks_appstate::PersistedDatabaseConfig {
+            config: persisted_database_config,
+            restart_required: false,
+        }),
+    });
 
     let state = Arc::new(AppState {
         pool: db_pool.clone(),
@@ -110,6 +153,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         email_verification,
         resend_limiter: laks_appstate::VerificationRateLimiter::default(),
         email_outbox_cipher: email_outbox_cipher.clone(),
+        database_settings,
     });
 
     let (email_shutdown_tx, email_shutdown_rx) = tokio::sync::watch::channel(false);
@@ -178,6 +222,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
     }
 
     info!("Server has shut down gracefully");
+    true
 }
 
 fn init_tracing(log: &Log) {

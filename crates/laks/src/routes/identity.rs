@@ -319,7 +319,7 @@ async fn github_api_get<T: for<'de> Deserialize<'de>>(
 
 type PlainPassword = String;
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 pub struct LoginRequest {
     pub email: EmailAddress,
     pub password: PlainPassword,
@@ -331,7 +331,7 @@ pub struct LoginResponse {
     pub token_type: &'static str,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 pub struct Register {
     pub name: String,
     pub email: String,
@@ -412,7 +412,7 @@ async fn send_verification_email(
     Ok(())
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangePasswordRequest {
     pub current_password: String,
@@ -434,7 +434,7 @@ struct GenericMessage {
     message: &'static str,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResetPasswordRequest {
     pub token: String,

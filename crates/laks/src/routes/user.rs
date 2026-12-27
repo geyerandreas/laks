@@ -37,7 +37,7 @@ impl From<User> for UserPublic {
     }
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 pub struct UserCreate {
     pub name: UserName,
     pub email: EmailAddress,
@@ -134,7 +134,7 @@ async fn add(
 )]
 pub async fn delete(
     State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
+    Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
     let deleted = laks_db::users::delete(&state.pool, &id)
         .await

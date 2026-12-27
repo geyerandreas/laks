@@ -137,12 +137,56 @@ pub async fn enqueue(
             .map_err(|_| EmailError::Database)?;
             Ok(id)
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query(
+                "INSERT INTO email_outbox
+                 (id, payload, idempotency_key, status, attempt_count,
+                  next_attempt_at, processed_at, last_error, locked_until, created_at)
+                 VALUES ($1, $2, $3, 'pending', 0, $4, NULL, NULL, NULL, $5)
+                 ON CONFLICT(idempotency_key) DO NOTHING",
+            )
+            .bind(id)
+            .bind(payload)
+            .bind(idempotency_key)
+            .bind(now)
+            .bind(now)
+            .execute(pool)
+            .await
+            .map_err(|_| EmailError::Database)?;
+            Ok(id)
+        }
     }
 }
 
 pub async fn claim(pool: &DbPool, lease: Duration) -> Result<Option<EmailOutboxEntry>, EmailError> {
     match pool {
         DbPool::Sqlite(pool) => {
+            let now = Utc::now();
+            let lease_until = now + lease;
+            let entry = sqlx::query_as::<_, EmailOutboxEntry>(
+                "UPDATE email_outbox
+                 SET status = 'processing',
+                     attempt_count = attempt_count + 1,
+                     locked_until = $1
+                 WHERE id = (
+                     SELECT id
+                     FROM email_outbox
+                     WHERE (status = 'pending' AND next_attempt_at <= $2)
+                        OR (status = 'processing' AND locked_until <= $2)
+                     ORDER BY created_at
+                     LIMIT 1
+                 )
+                 RETURNING id, payload, status, attempt_count, next_attempt_at,
+                           processed_at, last_error, locked_until, created_at",
+            )
+            .bind(lease_until)
+            .bind(now)
+            .fetch_optional(pool)
+            .await
+            .map_err(|_| EmailError::Database)?;
+            Ok(entry)
+        }
+        DbPool::Postgres(pool) => {
             let now = Utc::now();
             let lease_until = now + lease;
             let entry = sqlx::query_as::<_, EmailOutboxEntry>(
@@ -187,6 +231,20 @@ pub async fn mark_sent(pool: &DbPool, id: Uuid) -> Result<(), EmailError> {
             .map_err(|_| EmailError::Database)?;
             Ok(())
         }
+        DbPool::Postgres(pool) => {
+            sqlx::query(
+                "UPDATE email_outbox
+                 SET status = 'sent', processed_at = $1, payload = '',
+                     last_error = NULL, locked_until = NULL
+                 WHERE id = $2",
+            )
+            .bind(Utc::now())
+            .bind(id)
+            .execute(pool)
+            .await
+            .map_err(|_| EmailError::Database)?;
+            Ok(())
+        }
     }
 }
 
@@ -199,6 +257,30 @@ pub async fn mark_retry(
 ) -> Result<(), EmailError> {
     match pool {
         DbPool::Sqlite(pool) => {
+            let status = if dead_letter {
+                "dead_letter"
+            } else {
+                "pending"
+            };
+            sqlx::query(
+                "UPDATE email_outbox
+                 SET status = $1, next_attempt_at = $2,
+                     last_error = $3, locked_until = NULL,
+                     processed_at = CASE WHEN $4 THEN $5 ELSE NULL END
+                 WHERE id = $6",
+            )
+            .bind(status)
+            .bind(next_attempt_at)
+            .bind(error)
+            .bind(dead_letter)
+            .bind(Utc::now())
+            .bind(id)
+            .execute(pool)
+            .await
+            .map_err(|_| EmailError::Database)?;
+            Ok(())
+        }
+        DbPool::Postgres(pool) => {
             let status = if dead_letter {
                 "dead_letter"
             } else {

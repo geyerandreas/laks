@@ -30,8 +30,10 @@ pub struct Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::{MailSettings, Toggle};
+    use super::{MailSettings, Settings, Toggle};
     use crate::mail::MailProviderKind;
+    use std::io::Write;
+    use tempfile::NamedTempFile;
 
     #[test]
     fn mail_provider_can_be_selected_in_flattened_settings() {
@@ -48,6 +50,67 @@ api_key = "resend-test-key"
         assert!(mail.is_enabled());
         assert_eq!(mail.config.provider, MailProviderKind::Resend);
         assert_eq!(mail.config.api_key.as_deref(), Some("resend-test-key"));
+    }
+
+    #[test]
+    fn load_from_missing_file_falls_back_to_defaults() {
+        let config = Settings::load_from("this/path/definitely-does-not-exist.toml")
+            .expect("a missing config file must fall back to defaults, not error");
+        assert!(config.mail.is_none());
+        assert_eq!(
+            config.registry.data_directory,
+            Settings::default().registry.data_directory
+        );
+    }
+
+    #[test]
+    fn load_from_valid_file_parses_configured_values() -> Result<(), Box<dyn std::error::Error>> {
+        let mut defaults = toml::value::Table::new();
+        let Settings {
+            database,
+            registry,
+            log,
+            oauth2,
+            local,
+            mail: _,
+            email_verification,
+            setup,
+        } = Settings::default();
+        defaults.insert("database".to_owned(), toml::Value::try_from(database)?);
+        defaults.insert("registry".to_owned(), toml::Value::try_from(registry)?);
+        defaults.insert("log".to_owned(), toml::Value::try_from(log)?);
+        defaults.insert("oauth2".to_owned(), toml::Value::try_from(oauth2)?);
+        defaults.insert("local".to_owned(), toml::Value::try_from(local)?);
+        defaults.insert(
+            "email_verification".to_owned(),
+            toml::Value::try_from(email_verification)?,
+        );
+        defaults.insert("setup".to_owned(), toml::Value::try_from(setup)?);
+        let toml_text = toml::to_string_pretty(&defaults)?;
+
+        let mut file = NamedTempFile::new()?;
+        file.write_all(toml_text.as_bytes())?;
+
+        let loaded = Settings::load_from(file.path())?;
+        assert!(loaded.mail.is_none());
+        assert_eq!(
+            loaded.registry.data_directory,
+            Settings::default().registry.data_directory
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn load_from_malformed_toml_is_an_error() -> Result<(), Box<dyn std::error::Error>> {
+        let mut file = NamedTempFile::new()?;
+        file.write_all(b"this is not : valid [ toml")?;
+
+        let result = Settings::load_from(file.path());
+        assert!(
+            result.is_err(),
+            "a present but malformed config file must not silently fall back to defaults"
+        );
+        Ok(())
     }
 }
 

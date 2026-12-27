@@ -14,7 +14,9 @@ async fn setup() -> Result<(DbPool, Uuid), Box<dyn std::error::Error>> {
         .await?;
     let pool = DbPool::Sqlite(sqlite_pool);
     laks_db::migrate(&pool).await?;
-    let DbPool::Sqlite(sqlite_pool) = &pool;
+    let DbPool::Sqlite(sqlite_pool) = &pool else {
+        unreachable!("test pool is always sqlite")
+    };
     let user_id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO users (id, name, email, email_verified)
@@ -36,7 +38,9 @@ async fn stores_hash_only_and_verifies_successfully() -> Result<(), Box<dyn std:
         Utc::now() + chrono::Duration::hours(24),
     )
     .await?;
-    let DbPool::Sqlite(sqlite_pool) = &pool;
+    let DbPool::Sqlite(sqlite_pool) = &pool else {
+        unreachable!("test pool is always sqlite")
+    };
     let stored_hash = sqlx::query_scalar::<_, String>(
         "SELECT token_hash FROM email_verification_tokens WHERE id = $1",
     )
@@ -112,7 +116,9 @@ async fn email_change_mismatch_and_older_tokens_are_invalid()
     )
     .await?;
     assert!(!verify(&pool, &old_raw).await?);
-    let DbPool::Sqlite(sqlite_pool) = &pool;
+    let DbPool::Sqlite(sqlite_pool) = &pool else {
+        unreachable!("test pool is always sqlite")
+    };
     sqlx::query(
         "UPDATE users SET email = 'changed@example.com', email_verified = FALSE WHERE id = $1",
     )
@@ -138,7 +144,9 @@ async fn verification_and_outbox_are_stored_in_one_commit() -> Result<(), Box<dy
     )
     .await?;
 
-    let DbPool::Sqlite(sqlite_pool) = &pool;
+    let DbPool::Sqlite(sqlite_pool) = &pool else {
+        unreachable!("test pool is always sqlite")
+    };
     let count = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM email_outbox WHERE idempotency_key = $1",
     )

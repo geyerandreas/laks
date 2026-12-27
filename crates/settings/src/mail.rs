@@ -8,7 +8,7 @@ const DEFAULT_PORT: u16 = 587;
 const DEFAULT_AUTHENTICATION: bool = true;
 const DEFAULT_TLS: MailTls = MailTls::StartTls;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MailSettings {
     pub provider: MailProviderKind,
@@ -24,6 +24,24 @@ pub struct MailSettings {
     pub region: Option<String>,
     #[serde(skip_serializing)]
     pub api_key: Option<String>,
+}
+
+impl std::fmt::Debug for MailSettings {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("MailSettings")
+            .field("provider", &self.provider)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("from", &self.from)
+            .field("authentication", &self.authentication)
+            .field("tls", &self.tls)
+            .field("username", &self.username.as_ref().map(|_| "<redacted>"))
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("region", &self.region)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 impl Default for MailSettings {

@@ -22,3 +22,19 @@ impl Registry {
         self
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Registry;
+
+    #[test]
+    fn default_data_directory_is_rooted_at_the_base_directory_constant() {
+        assert_eq!(Registry::default().data_directory, ".laks/storage");
+    }
+
+    #[test]
+    fn with_base_directory_overrides_the_data_directory() {
+        let registry = Registry::default().with_base_directory("/srv/laks");
+        assert_eq!(registry.data_directory, "/srv/laks/storage");
+    }
+}
