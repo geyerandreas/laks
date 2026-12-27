@@ -41,6 +41,7 @@ laks-appstate.workspace = true
 laks-auth.workspace = true
 laks-common.workspace = true
 laks-db.workspace = true
+laks-email.workspace = true
 laks-settings.workspace = true
 laks-storage.workspace = true
 md-5.workspace = true

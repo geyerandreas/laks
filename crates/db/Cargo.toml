@@ -16,11 +16,13 @@ serde.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
+url.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
 laks-auth.workspace = true
 laks-common.workspace = true
+laks-email.workspace = true
 laks-settings.workspace = true
 
 [dev-dependencies]

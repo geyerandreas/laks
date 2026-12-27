@@ -1,6 +1,8 @@
 use chrono::Utc;
 use laks_common::email_address::EmailAddress;
+use laks_db::email_verification::issue_and_enqueue;
 use laks_db::email_verification::{hash_token, issue, verify};
+use laks_email::outbox::PayloadCipher;
 use laks_settings::database::DbPool;
 use sqlx::sqlite::SqlitePoolOptions;
 use uuid::Uuid;
@@ -118,5 +120,39 @@ async fn email_change_mismatch_and_older_tokens_are_invalid()
     .execute(sqlite_pool)
     .await?;
     assert!(!verify(&pool, &new_raw).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn verification_and_outbox_are_stored_in_one_commit() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (pool, user_id) = setup().await?;
+    let cipher = PayloadCipher::generate();
+    let (raw, token) = issue_and_enqueue(
+        &pool,
+        user_id,
+        &EmailAddress::new_unchecked("verify@example.com"),
+        Utc::now() + chrono::Duration::hours(24),
+        "https://app.example.com",
+        &cipher,
+    )
+    .await?;
+
+    let DbPool::Sqlite(sqlite_pool) = &pool;
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM email_outbox WHERE idempotency_key = $1",
+    )
+    .bind(format!("email-verification:{}", token.id))
+    .fetch_one(sqlite_pool)
+    .await?;
+    assert_eq!(count, 1);
+
+    let stored_payload = sqlx::query_scalar::<_, String>(
+        "SELECT payload FROM email_outbox WHERE idempotency_key = $1",
+    )
+    .bind(format!("email-verification:{}", token.id))
+    .fetch_one(sqlite_pool)
+    .await?;
+    assert!(!stored_payload.contains(&raw));
     Ok(())
 }

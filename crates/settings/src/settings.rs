@@ -21,10 +21,34 @@ pub struct Settings {
     pub log: Log,
     pub oauth2: OAuth2,
     pub local: Local,
+    /// Optional mail transport configuration; `provider` selects SMTP, Resend, or AWS SES SMTP.
     pub mail: Option<Toggle<MailSettings>>,
     #[serde(default)]
     pub email_verification: EmailVerificationSettings,
     pub setup: Setup,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MailSettings, Toggle};
+    use crate::mail::MailProviderKind;
+
+    #[test]
+    fn mail_provider_can_be_selected_in_flattened_settings() {
+        let mail: Toggle<MailSettings> = toml::from_str(
+            r#"
+enabled = true
+provider = "resend"
+from = "notifications@example.com"
+api_key = "resend-test-key"
+"#,
+        )
+        .expect("mail settings should deserialize");
+
+        assert!(mail.is_enabled());
+        assert_eq!(mail.config.provider, MailProviderKind::Resend);
+        assert_eq!(mail.config.api_key.as_deref(), Some("resend-test-key"));
+    }
 }
 
 impl Settings {

@@ -14,8 +14,10 @@ license = "MIT"
 keywords = ["python", "registry", "self-hosted"]
 
 [workspace.dependencies]
+aes-gcm = { version = "0.11.1" }
 anyhow = { version = "1.0.105" }
 argon2 = { version = "0.6.0" }
+async-trait = { version = "0.1.95" }
 axum = { version = "0.8.9", features = ["multipart"] }
 base64 = { version = "0.23.1" }
 blake2 = { version = "0.11.0" }
@@ -62,6 +64,7 @@ laks-appstate = { path = "./crates/appstate/", version = "0.1.2" }
 laks-auth = { path = "./crates/auth", version = "0.1.2" }
 laks-common = { path = "./crates/common", version = "0.1.2" }
 laks-db = { path = "./crates/db", version = "0.1.2" }
+laks-email = { path = "./crates/email", version = "0.1.2" }
 laks-settings = { path = "./crates/settings", version = "0.1.2" }
 laks-storage = { path = "./crates/storage/", version = "0.1.2" }
 
