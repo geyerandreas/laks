@@ -22,7 +22,9 @@ impl Modify for SecurityAddon {
 
         components.add_security_scheme(
             "session_cookie",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new("session_id"))),
+            // Must match `AUTH_COOKIE_NAME` in `routes/identity.rs` (private
+            // to that module, so the literal is duplicated here).
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new("auth_token"))),
         );
     }
 }

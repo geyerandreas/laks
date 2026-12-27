@@ -22,6 +22,7 @@ mod error;
 mod health;
 mod identity;
 mod registry;
+mod settings;
 mod tokens;
 mod user;
 
@@ -33,6 +34,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .nest("/api/v1/registry", registry::create_routes())
         .routes(routes!(registry::list_projects))
         .nest("/api/v1/tokens", tokens::create_routes())
+        .nest("/api/v1/settings", settings::create_routes())
         .route("/packages/{project}/{filename}", get(download_package))
         .layer(CookieManagerLayer::new())
         .layer(TraceLayer::new_for_http())

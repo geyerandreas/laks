@@ -192,7 +192,23 @@ struct PackageFileJson {
     #[serde(rename = "core-metadata", skip_serializing_if = "Option::is_none")]
     core_metadata: Option<HashMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(schema_with = yanked_schema)]
     yanked: Option<Value>,
+}
+
+/// PEP 691's `yanked` field is `false` or a non-empty reason string
+/// (`boolean | string`). `Option<Value>`'s default `ToSchema` derive emits
+/// an untyped "any" schema, which utoipa's own `OpenApi` model cannot parse
+/// back (see `openapi_document_is_structurally_valid` in
+/// `crates/laks/tests/openapi_contract.rs`), so this provides an explicit,
+/// round-trippable `oneOf` schema instead.
+fn yanked_schema() -> utoipa::openapi::RefOr<utoipa::openapi::Schema> {
+    use utoipa::openapi::schema::{ObjectBuilder, OneOfBuilder, Type};
+
+    OneOfBuilder::new()
+        .item(ObjectBuilder::new().schema_type(Type::Boolean))
+        .item(ObjectBuilder::new().schema_type(Type::String))
+        .into()
 }
 
 impl PackageFileJson {

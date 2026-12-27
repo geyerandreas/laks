@@ -47,6 +47,10 @@ const router = createRouter({
           path: 'tokens',
           component: () => import('@/pages/settings/TokensPage.vue'),
         },
+        {
+          path: 'database',
+          component: () => import('@/pages/settings/DatabasePage.vue'),
+        },
       ],
     },
   ],

@@ -23,7 +23,10 @@ async fn simple_api_upload_management_and_openapi_contracts()
     settings.setup.admin_password = "registry-test-password".to_owned();
     let base_url = format!("http://{address}");
     let server = tokio::spawn(laks::run_server_with_listener(
-        laks_settings::cli::ResolvedSettings { settings },
+        laks_settings::cli::ResolvedSettings {
+            settings,
+            config_path: None,
+        },
         listener,
     ));
     let client = reqwest::Client::new();

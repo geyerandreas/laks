@@ -102,7 +102,10 @@ async fn identity_routes_support_authentication_and_password_change() {
         Some("http://localhost:3000/api/v1/identity/github/callback".to_owned());
 
     let server = tokio::spawn(laks::run_server_with_listener(
-        laks_settings::cli::ResolvedSettings { settings },
+        laks_settings::cli::ResolvedSettings {
+            settings,
+            config_path: None,
+        },
         listener,
     ));
     let address = address.to_string();

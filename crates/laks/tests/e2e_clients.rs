@@ -20,7 +20,10 @@ async fn test_upload_and_install_lifecycle() -> Result<(), Box<dyn std::error::E
     let base_url = format!("http://{address}");
 
     let server = tokio::spawn(laks::run_server_with_listener(
-        laks_settings::cli::ResolvedSettings { settings },
+        laks_settings::cli::ResolvedSettings {
+            settings,
+            config_path: None,
+        },
         listener,
     ));
 

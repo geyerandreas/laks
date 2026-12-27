@@ -1332,6 +1332,7 @@ dependencies = [
  "laks-email",
  "laks-settings",
  "laks-storage",
+ "tokio",
 ]
 
 [[package]]
@@ -1373,6 +1374,7 @@ dependencies = [
  "serde",
  "sha2",
  "sqlx",
+ "tempfile",
  "thiserror",
  "tokio",
  "url",

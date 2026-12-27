@@ -9,7 +9,11 @@ async fn main() {
     let cli = parse_cli();
 
     match cli {
-        CliResult::RunServer(resolved) => run_server(resolved).await,
+        CliResult::RunServer(resolved) => {
+            if !run_server(resolved).await {
+                std::process::exit(1);
+            }
+        }
         CliResult::InitConfig => {}
         CliResult::ShowConfig => {}
         #[cfg(debug_assertions)]
@@ -169,6 +173,16 @@ async fn seed_file_downloads(
         DbPool::Sqlite(pool) => sqlx::query(
             "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
          VALUES ($1, DATE('now'), $2)
+         ON CONFLICT(file_id, download_date) DO NOTHING",
+        )
+        .bind(file_id)
+        .bind(download_count)
+        .execute(pool)
+        .await
+        .map(|_| ()),
+        DbPool::Postgres(pool) => sqlx::query(
+            "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
+         VALUES ($1, CURRENT_DATE, $2)
          ON CONFLICT(file_id, download_date) DO NOTHING",
         )
         .bind(file_id)

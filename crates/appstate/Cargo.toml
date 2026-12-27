@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 axum.workspace = true
 
+tokio.workspace = true
+
 laks-auth.workspace = true
 laks-common.workspace = true
 laks-email.workspace = true

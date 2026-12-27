@@ -10,6 +10,22 @@
  * ---------------------------------------------------------------
  */
 
+/**
+ * API-facing mirror of [`laks_settings::database::PostgresSslMode`].
+ *
+ * `laks-settings` deliberately has no `utoipa` dependency, so the settings
+ * routes keep their own request/response DTOs (mirroring the convention in
+ * `routes/user.rs`, where `UserPublic` is distinct from `laks_db::users::User`).
+ */
+export enum DatabaseSslModeDto {
+  Disable = 'disable',
+  Allow = 'allow',
+  Prefer = 'prefer',
+  Require = 'require',
+  VerifyCa = 'verify-ca',
+  VerifyFull = 'verify-full',
+}
+
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
@@ -26,6 +42,101 @@ export interface CreateTokenRequest {
 export type CreatedTokenResponse = TokenResponse & {
   token: string;
 };
+
+/**
+ * A database configuration as returned to API clients. Never echoes a
+ * configured postgres password back (`password_set` reports whether one is
+ * stored, matching the `UserPublic`/`MailSettings` secret-masking convention).
+ */
+export type DatabaseConfigDto =
+  | {
+      path: string;
+      type: 'sqlite';
+    }
+  | {
+      database: string;
+      host: string;
+      password_set: boolean;
+      /**
+       * @format int32
+       * @min 0
+       */
+      port: number;
+      /**
+       * API-facing mirror of [`laks_settings::database::PostgresSslMode`].
+       *
+       * `laks-settings` deliberately has no `utoipa` dependency, so the settings
+       * routes keep their own request/response DTOs (mirroring the convention in
+       * `routes/user.rs`, where `UserPublic` is distinct from `laks_db::users::User`).
+       */
+      sslmode: DatabaseSslModeDto;
+      type: 'postgres';
+      user: string;
+    };
+
+export interface DatabaseEnvOverridesDto {
+  backend: boolean;
+  database: boolean;
+  host: boolean;
+  password: boolean;
+  path: boolean;
+  port: boolean;
+  sslmode: boolean;
+  user: boolean;
+}
+
+/**
+ * A requested database configuration change.
+ *
+ * For the postgres variant, `password` follows "keep unless provided"
+ * semantics: omitted or `null` keeps whatever password is already stored,
+ * an empty string explicitly clears it, and any other value replaces it.
+ */
+export type DatabaseSettingsRequest =
+  | {
+      path: string;
+      type: 'sqlite';
+    }
+  | {
+      database: string;
+      host: string;
+      password?: string | null;
+      /**
+       * @format int32
+       * @min 0
+       */
+      port: number;
+      /**
+       * API-facing mirror of [`laks_settings::database::PostgresSslMode`].
+       *
+       * `laks-settings` deliberately has no `utoipa` dependency, so the settings
+       * routes keep their own request/response DTOs (mirroring the convention in
+       * `routes/user.rs`, where `UserPublic` is distinct from `laks_db::users::User`).
+       */
+      sslmode: DatabaseSslModeDto;
+      type: 'postgres';
+      user: string;
+    };
+
+export interface DatabaseSettingsResponse {
+  /**
+   * A database configuration as returned to API clients. Never echoes a
+   * configured postgres password back (`password_set` reports whether one is
+   * stored, matching the `UserPublic`/`MailSettings` secret-masking convention).
+   */
+  database: DatabaseConfigDto;
+  /**
+   * Which fields of `database` are pinned by a process environment
+   * variable and therefore cannot be changed by this API alone.
+   */
+  env_overrides: DatabaseEnvOverridesDto;
+  /**
+   * Whether the persisted config has diverged from what the running
+   * process actually connected with, i.e. a restart is required for a
+   * previous change to this settings page to take effect.
+   */
+  restart_required: boolean;
+}
 
 /** @format email */
 export type EmailAddress = string;
@@ -73,7 +184,7 @@ export interface PackageFileJson {
   hashes: Partial<Record<string, string>>;
   'requires-python'?: string | null;
   url: string;
-  yanked?: any;
+  yanked?: boolean | string;
 }
 
 /**
@@ -142,6 +253,11 @@ export interface SimpleApiMeta {
 }
 
 export type String = string;
+
+export interface TestConnectionResponse {
+  message: string;
+  success: boolean;
+}
 
 export interface TokenRequest {
   token: string;

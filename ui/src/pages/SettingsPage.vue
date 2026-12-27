@@ -19,6 +19,11 @@ const links = [
       icon: 'i-lucide-key-round',
       to: '/settings/tokens',
     },
+    {
+      label: 'Database',
+      icon: 'i-lucide-database',
+      to: '/settings/database',
+    },
   ],
 ] satisfies NavigationMenuItem[][];
 </script>
