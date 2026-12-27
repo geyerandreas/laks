@@ -1,24 +1,23 @@
 use axum::extract::FromRef;
 
+use laks_email::outbox::PayloadCipher;
 use laks_settings::database::DbPool;
 use laks_settings::mail::EmailVerificationSettings;
 use laks_settings::oauth2::OAuth2;
 use laks_storage::file::FileStorage;
 
 mod limiter;
-mod mailer;
 
 pub use limiter::VerificationRateLimiter;
-pub use mailer::Mailer;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: DbPool,
     pub storage: FileStorage,
     pub oauth2: OAuth2,
-    pub mailer: Option<Mailer>,
     pub email_verification: EmailVerificationSettings,
     pub resend_limiter: VerificationRateLimiter,
+    pub email_outbox_cipher: Option<PayloadCipher>,
 }
 
 #[cfg(test)]

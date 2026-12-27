@@ -99,18 +99,50 @@ To use this while developing, run the following:
 bacon run-long -- -c laks.toml
 ```
 
-## SMTP
+## Email providers
 
-SMTP settings are optional. The server starts without them, which is suitable
-for local development when email delivery is not being tested. To enable SMTP,
-configure the following in `laks.toml`:
+Mail delivery is optional. Set `provider` to `smtp` (the default), `resend`, or
+`aws_ses` under `[mail]`. Credentials are omitted from `laks config show`; in
+production, provide them through environment variables.
+
+Resend uses its HTTPS API:
 
 ```toml
 [mail]
 enabled = true
+provider = "resend"
+from = "no-reply@example.com"
+api_key = "..."
+```
+
+Set `LAKS_RESEND_API_KEY` and optionally `LAKS_EMAIL_FROM` to override those
+values.
+
+AWS SES uses its SMTP endpoint and SES-generated SMTP credentials:
+
+```toml
+[mail]
+enabled = true
+provider = "aws_ses"
+region = "eu-central-1"
+from = "no-reply@example.com"
+username = "..."
+password = "..."
+```
+
+Use the SES SMTP username and password, not regular AWS IAM access keys.
+`LAKS_AWS_SES_REGION`, `LAKS_AWS_SES_SMTP_USERNAME`, and
+`LAKS_AWS_SES_SMTP_PASSWORD` can provide them outside the config file.
+
+For a regular SMTP relay:
+
+```toml
+[mail]
+enabled = true
+provider = "smtp"
 host = "smtp.example.com"
 port = 587
-from = "Laks <no-reply@example.com>"
+from = "no-reply@example.com"
 authentication = true
 tls = "starttls"
 username = "mailer"
@@ -120,15 +152,11 @@ password = "..."
 `LAKS_SMTP_HOST`, `LAKS_SMTP_PORT`, `LAKS_SMTP_FROM`,
 `LAKS_SMTP_AUTHENTICATION`, `LAKS_SMTP_TLS`,
 `LAKS_SMTP_USERNAME`, and `LAKS_SMTP_PASSWORD` override their corresponding
-`laks.toml` values for container deployments. The password is omitted from
-serialized configuration output to avoid exposing it in `laks config show`.
-The root `laks.toml` is ignored by Git; verify that before committing.
+SMTP `laks.toml` values.
 
 Mail is enabled by default when its settings are present. Set `enabled = false`
-to skip SMTP validation and disable mail delivery. When enabled, if any SMTP
-setting is provided, all required values must be present and valid; otherwise
-the server exits with an actionable configuration error. Email
-verification and password-reset endpoints are not implemented yet.
+to skip provider validation and disable mail delivery. When enabled, all
+required provider settings must be present and valid.
 `tls = "starttls"` is the production default (usually port 587).
 Use `tls = "smtps"` for implicit TLS (usually port 465), or `tls = "none"` only
 for a trusted local SMTP service such as Mailpit.

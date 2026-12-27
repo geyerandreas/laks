@@ -13,18 +13,26 @@ use std::{
     },
 };
 
-use laks_appstate::{AppState, Mailer};
+use laks_appstate::AppState;
 use laks_db::users::{User, UserCreate, create};
+use laks_email::{
+    EmailProvider, EmailSender, outbox::PayloadCipher, provider::ResendEmailProvider,
+    provider::SmtpEmailProvider, renderer::SimpleTemplateRenderer, sender::EmailSenderService,
+    worker::EmailWorker,
+};
 use laks_settings::{
     cli::ResolvedSettings,
     database::DbPool,
     log::{Log, LogFormat},
-    mail::{Mail, MailTls},
+    mail::{Mail, MailProvider, MailTls},
     settings::Toggle,
     setup::Setup,
 };
 use laks_storage::file::FileStorage;
-use lettre::{AsyncSmtpTransport, Tokio1Executor, transport::smtp::authentication::Credentials};
+use lettre::{
+    AsyncSmtpTransport, Tokio1Executor, message::Mailbox,
+    transport::smtp::authentication::Credentials,
+};
 use tracing::{error, info, trace};
 use tracing_subscriber::fmt::format;
 
@@ -55,13 +63,16 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         return;
     }
 
-    let mailer = match settings.settings.mail.as_ref().and_then(Toggle::active) {
-        Some(mail_settings) => {
-            let mail = Mail::from_settings(mail_settings).expect("mail settings should be valid");
-            init_mailer(mail.as_ref())
-        }
-        None => None,
-    };
+    let email_provider = settings
+        .settings
+        .mail
+        .as_ref()
+        .and_then(Toggle::active)
+        .and_then(|mail_settings| {
+            Mail::from_settings(mail_settings)
+                .expect("mail settings should be valid")
+                .map(init_email_provider)
+        });
 
     let db_pool = settings
         .settings
@@ -74,6 +85,15 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         .await
         .expect("successful database migration");
 
+    let email_outbox_cipher = PayloadCipher::from_env()
+        .or_else(|| email_provider.is_none().then(PayloadCipher::generate));
+
+    if email_provider.is_some() && email_outbox_cipher.is_none() {
+        tracing::error!(
+            "Email delivery is configured but LAKS_EMAIL_OUTBOX_KEY is missing or invalid; email outbox worker will not start"
+        );
+    }
+
     if laks_db::users::no_user_exists(&db_pool)
         .await
         .expect("users table should be searchable")
@@ -84,13 +104,24 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
     }
 
     let state = Arc::new(AppState {
-        pool: db_pool,
+        pool: db_pool.clone(),
         storage,
         oauth2,
-        mailer,
         email_verification,
         resend_limiter: laks_appstate::VerificationRateLimiter::default(),
+        email_outbox_cipher: email_outbox_cipher.clone(),
     });
+
+    let (email_shutdown_tx, email_shutdown_rx) = tokio::sync::watch::channel(false);
+    if let (Some(provider), Some(cipher)) = (email_provider, email_outbox_cipher) {
+        let renderer = std::sync::Arc::new(SimpleTemplateRenderer);
+        let sender: std::sync::Arc<dyn EmailSender> =
+            std::sync::Arc::new(EmailSenderService::new(renderer, provider));
+        let worker = EmailWorker::new(db_pool.clone(), sender, cipher);
+        tokio::spawn(async move {
+            worker.run(email_shutdown_rx).await;
+        });
+    }
 
     let app = routes::create_router(state);
 
@@ -110,6 +141,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
 
     let shutdown = Arc::new(AtomicBool::new(false));
     let shutdown_clone = shutdown.clone();
+    let email_shutdown_tx_clone = email_shutdown_tx.clone();
 
     let shutdown_signal = async move {
         #[cfg(unix)]
@@ -136,6 +168,7 @@ async fn run_server_inner(settings: ResolvedSettings, listener: Option<tokio::ne
         }
 
         shutdown_clone.store(true, Ordering::SeqCst);
+        let _ = email_shutdown_tx_clone.send(true);
     };
 
     let server = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal);
@@ -168,32 +201,40 @@ fn init_storage(settings: &ResolvedSettings) -> FileStorage {
         .expect("the file storage should be created successfully")
 }
 
-fn init_mailer(settings: Option<&Mail>) -> Option<Mailer> {
-    let settings = settings?;
-    let smtp = &settings.smtp;
-    let mut transport = match smtp.tls() {
-        MailTls::None => AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&smtp.host),
-        MailTls::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&smtp.host)
-            .expect("SMTP host should be valid for STARTTLS"),
-        MailTls::Smtps => AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp.host)
-            .expect("SMTP host should be valid for SMTPS"),
+fn init_email_provider(settings: Mail) -> Arc<dyn EmailProvider> {
+    match settings.provider {
+        MailProvider::Resend { from, api_key } => Arc::new(ResendEmailProvider::new(api_key, from)),
+        MailProvider::Smtp(smtp) | MailProvider::AwsSesSmtp(smtp) => {
+            let mut transport = match smtp.tls() {
+                MailTls::None => {
+                    AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&smtp.host)
+                }
+                MailTls::StartTls => {
+                    AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&smtp.host)
+                        .expect("mail host should be valid for STARTTLS")
+                }
+                MailTls::Smtps => AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp.host)
+                    .expect("mail host should be valid for SMTPS"),
+            }
+            .port(smtp.port);
+            if smtp.authentication() {
+                transport = transport.credentials(Credentials::new(
+                    smtp.username().to_owned(),
+                    smtp.password().to_owned(),
+                ));
+            }
+            Arc::new(SmtpEmailProvider::new(
+                transport.build(),
+                Mailbox::new(
+                    None,
+                    smtp.from
+                        .as_str()
+                        .parse()
+                        .expect("validated sender address should parse"),
+                ),
+            ))
+        }
     }
-    .port(smtp.port);
-    if smtp.authentication() {
-        transport = transport.credentials(Credentials::new(
-            smtp.username().to_owned(),
-            smtp.password().to_owned(),
-        ));
-    }
-
-    Some(Mailer {
-        transport: transport.build(),
-        from: smtp
-            .from
-            .as_ref()
-            .parse()
-            .expect("SMTP sender address should be valid"),
-    })
 }
 
 pub async fn add_initial_admin_account(pool: &DbPool, user: Setup) -> laks_db::error::Result<User> {

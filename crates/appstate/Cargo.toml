@@ -7,14 +7,11 @@ repository.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 axum.workspace = true
-lettre.workspace = true
-tokio.workspace = true
-tracing.workspace = true
 
 laks-auth.workspace = true
 laks-common.workspace = true
+laks-email.workspace = true
 laks-settings.workspace = true
 laks-storage.workspace = true
 
