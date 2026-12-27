@@ -5,6 +5,7 @@ use std::{
 };
 
 use laks_settings::{DatabaseConfig, database::SqliteConfig, settings::Settings};
+use sha2::{Digest, Sha256};
 
 struct HttpResponse {
     status: u16,
@@ -177,6 +178,44 @@ async fn identity_routes_support_authentication_and_password_change() {
             .body
             .contains("\"email\":\"identity@example.com\"")
     );
+    assert!(authenticated_me.body.contains("\"email_verified\":false"));
+
+    let pool = sqlx::SqlitePool::connect(&format!(
+        "sqlite://{}",
+        temp_dir.path().join("laks.sqlite").display()
+    ))
+    .await
+    .expect("connect to test database");
+    let token = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    sqlx::query(
+        "INSERT INTO email_verification_tokens (id, user_id, email, token_hash, expires_at)
+         SELECT ?, id, email, ?, ? FROM users WHERE email = ?",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(hex::encode(Sha256::digest(token.as_bytes())))
+    .bind(chrono::Utc::now() + chrono::Duration::hours(1))
+    .bind("identity@example.com")
+    .execute(&pool)
+    .await
+    .expect("create verification token");
+    let verification = request(
+        address.clone(),
+        "POST",
+        "/api/v1/identity/verify-email",
+        r#"{"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#,
+        None,
+    )
+    .await;
+    assert_eq!(verification.status, 200);
+    let verified_me = request(
+        address.clone(),
+        "GET",
+        "/api/v1/identity/me",
+        "",
+        Some(cookie.clone()),
+    )
+    .await;
+    assert!(verified_me.body.contains("\"email_verified\":true"));
 
     let updated_me = request(
         address.clone(),
@@ -188,6 +227,7 @@ async fn identity_routes_support_authentication_and_password_change() {
     .await;
     assert_eq!(updated_me.status, 200);
     assert!(updated_me.body.contains("\"name\":\"Updated Identity\""));
+    assert!(updated_me.body.contains("\"email_verified\":false"));
     assert!(
         updated_me
             .body
@@ -311,11 +351,6 @@ async fn identity_routes_support_authentication_and_password_change() {
     );
 
     for (path, body) in [
-        ("/api/v1/identity/verify-email", r#"{"token":"test-token"}"#),
-        (
-            "/api/v1/identity/resend-verification",
-            r#"{"email":"identity@example.com"}"#,
-        ),
         (
             "/api/v1/identity/forgot-password",
             r#"{"email":"identity@example.com"}"#,
@@ -336,6 +371,31 @@ async fn identity_routes_support_authentication_and_password_change() {
             501
         );
     }
+
+    assert_eq!(
+        request(
+            address.clone(),
+            "POST",
+            "/api/v1/identity/verify-email",
+            r#"{"token":"not-a-token"}"#,
+            None,
+        )
+        .await
+        .status,
+        400
+    );
+    assert_eq!(
+        request(
+            address.clone(),
+            "POST",
+            "/api/v1/identity/resend-verification",
+            r#"{"email":"identity@example.com"}"#,
+            None,
+        )
+        .await
+        .status,
+        202
+    );
 
     server.abort();
     assert!(matches!(server.await, Err(error) if error.is_cancelled()));

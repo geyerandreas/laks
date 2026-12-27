@@ -111,6 +111,20 @@ pub async fn get(pool: &DbPool, id: &Uuid) -> Result<User, Error> {
     }
 }
 
+pub async fn get_by_email(pool: &DbPool, email: &EmailAddress) -> Result<Option<User>, Error> {
+    match pool {
+        DbPool::Sqlite(pool) => {
+            sqlx::query_as::<_, User>(
+                r#"SELECT id, email, name, email_verified, created_at, updated_at, is_admin
+                   FROM users WHERE email = $1"#,
+            )
+            .bind(email)
+            .fetch_optional(pool)
+            .await
+        }
+    }
+}
+
 /// Fetch local password credentials by email.
 ///
 /// # Errors
@@ -420,10 +434,24 @@ pub async fn get_all(pool: &DbPool) -> Result<Vec<User>, Error> {
 pub async fn update(pool: &DbPool, id: &Uuid, user: &UserUpdate) -> Result<User, Error> {
     match pool {
         DbPool::Sqlite(pool) => {
-            sqlx::query_as::<_, User>(
+            let mut transaction = pool.begin().await?;
+            let old_email =
+                sqlx::query_scalar::<_, EmailAddress>("SELECT email FROM users WHERE id = $1")
+                    .bind(id)
+                    .fetch_optional(&mut *transaction)
+                    .await?
+                    .ok_or(Error::RowNotFound)?;
+
+            let email_changed = user
+                .email
+                .as_ref()
+                .is_some_and(|email| email.as_ref() != old_email.as_ref());
+
+            let updated = sqlx::query_as::<_, User>(
                 "UPDATE users
                    SET name = COALESCE($1, name),
                        email = COALESCE($2, email),
+                       email_verified = CASE WHEN $5 THEN FALSE ELSE email_verified END,
                        is_admin = COALESCE($3, is_admin),
                        updated_at = CURRENT_TIMESTAMP
                    WHERE id = $4
@@ -433,8 +461,23 @@ pub async fn update(pool: &DbPool, id: &Uuid, user: &UserUpdate) -> Result<User,
             .bind(&user.email)
             .bind(user.is_admin)
             .bind(id)
-            .fetch_one(pool)
-            .await
+            .bind(email_changed)
+            .fetch_one(&mut *transaction)
+            .await?;
+
+            if email_changed {
+                sqlx::query(
+                    "UPDATE email_verification_tokens
+                     SET used_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND used_at IS NULL",
+                )
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?;
+            }
+
+            transaction.commit().await?;
+            Ok(updated)
         }
     }
 }

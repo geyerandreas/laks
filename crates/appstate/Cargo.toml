@@ -10,6 +10,8 @@ license.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 lettre.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 laks-auth.workspace = true
 laks-settings.workspace = true

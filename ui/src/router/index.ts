@@ -20,6 +20,11 @@ const router = createRouter({
       component: () => import('@/pages/RegisterPage.vue'),
       meta: { public: true },
     },
+    {
+      path: '/verify-email',
+      component: () => import('@/pages/VerifyEmailPage.vue'),
+      meta: { public: true, allowAuthenticated: true },
+    },
     { path: '/packages', component: () => import('@/pages/PackagesPage.vue') },
     {
       path: '/package/:name/details',
@@ -50,7 +55,8 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const authenticated = await refreshAuthStatus();
   if (!authenticated && !to.meta.public) return '/login';
-  if (authenticated && to.meta.public) return '/';
+  if (authenticated && to.meta.public && !to.meta.allowAuthenticated)
+    return '/';
 });
 
 export default router;

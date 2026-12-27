@@ -21,4 +21,13 @@ impl Mailer {
         self.transport.send(message).await?;
         Ok(())
     }
+
+    pub fn send_in_background(&self, recipient: String, subject: String, html: String) {
+        let mailer = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = mailer.send(&recipient, &subject, &html).await {
+                tracing::error!(%error, "Failed to send verification email");
+            }
+        });
+    }
 }

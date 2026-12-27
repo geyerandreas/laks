@@ -11,7 +11,11 @@ import { useRouter } from 'vue-router';
 const toast = useToast();
 const router = useRouter();
 
-const profile = reactive<Profile>({ name: '', email: '' });
+const profile = reactive<Pick<Profile, 'name' | 'email'>>({
+  name: '',
+  email: '',
+});
+const resendPending = ref(false);
 
 const password = reactive({ current: '', next: '', confirmation: '' });
 const passwordChangePending = ref(false);
@@ -29,18 +33,23 @@ watch(
   data,
   (loadedProfile) => {
     if (loadedProfile) {
-      Object.assign(profile, loadedProfile);
+      profile.name = loadedProfile.name;
+      profile.email = loadedProfile.email;
     }
   },
   { immediate: true },
 );
 
-const { execute: updateProfile, isFetching: updateProfilePending } =
-  useUpdateUserProfile(profile);
+const {
+  execute: updateProfile,
+  data: updatedProfile,
+  isFetching: updateProfilePending,
+} = useUpdateUserProfile(profile);
 
 const saveProfile = async () => {
   try {
     await updateProfile(true);
+    if (updatedProfile.value) data.value = updatedProfile.value;
     toast.add({
       title: 'Profile updated',
       description: 'Your profile has been successfully updated.',
@@ -52,6 +61,32 @@ const saveProfile = async () => {
       description: 'An error occurred while updating your profile.',
       color: 'error',
     });
+  }
+};
+
+const resendVerification = async () => {
+  if (!data.value || resendPending.value) return;
+
+  resendPending.value = true;
+  try {
+    await api('/api/v1/identity/resend-verification', {
+      method: 'POST',
+      body: { email: data.value.email },
+    });
+    toast.add({
+      title: 'Verification requested',
+      description:
+        'If your account is eligible, a verification email will be sent.',
+      color: 'success',
+    });
+  } catch {
+    toast.add({
+      title: 'Failed to request verification',
+      description: 'Please try again later.',
+      color: 'error',
+    });
+  } finally {
+    resendPending.value = false;
   }
 };
 
@@ -156,6 +191,22 @@ const changePassword = async () => {
               placeholder="you@example.com"
             />
           </UFormField>
+          <UAlert
+            v-if="!data.email_verified"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-mail-warning"
+            title="Email address not verified"
+            :description="`Verify ${data.email} using the link in your email.`"
+          />
+          <UButton
+            v-if="!data.email_verified"
+            label="Resend verification email"
+            variant="soft"
+            :loading="resendPending"
+            :disabled="resendPending"
+            @click="resendVerification"
+          />
           <UButton
             label="Save changes"
             @click="saveProfile"

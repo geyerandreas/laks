@@ -6,7 +6,7 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use cookie::time::SignedDuration;
-use laks_appstate::AppState;
+use laks_appstate::{AppState, Mailer};
 use laks_auth::password::verify_password;
 use laks_common::{email_address::EmailAddress, user_name::UserName};
 use serde::{Deserialize, Serialize};
@@ -348,6 +348,7 @@ struct RegisterResponse {
 struct IdentityResponse {
     pub email: EmailAddress,
     pub name: String,
+    pub email_verified: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -381,8 +382,50 @@ impl From<laks_db::users::User> for IdentityResponse {
         Self {
             email: user.email,
             name: user.name.into_inner(),
+            email_verified: user.email_verified,
         }
     }
+}
+
+async fn send_verification_email(
+    state: &AppState,
+    user: &laks_db::users::User,
+    mailer: Option<&Mailer>,
+) -> Result<(), laks_db::error::DatabaseError> {
+    let expires_minutes = match i64::try_from(state.email_verification.expires_minutes) {
+        Ok(minutes) => minutes,
+        Err(_) => 1440,
+    };
+    let expires_at = Utc::now() + Duration::minutes(expires_minutes);
+    let (raw_token, _) =
+        laks_db::email_verification::issue(&state.pool, user.id, &user.email, expires_at).await?;
+
+    let mut verification_url = Url::parse(&format!(
+        "{}/verify-email",
+        state
+            .email_verification
+            .frontend_base_url
+            .trim_end_matches('/')
+    ))
+    .map_err(|error| {
+        laks_db::error::DatabaseError::DatabaseError(sqlx::Error::Protocol(format!(
+            "invalid frontend verification URL: {error}"
+        )))
+    })?;
+    verification_url
+        .query_pairs_mut()
+        .append_pair("token", &raw_token);
+
+    if let Some(mailer) = mailer {
+        mailer.send_in_background(
+            user.email.as_ref().to_owned(),
+            "Verify your Laks email address".to_owned(),
+            format!(
+                "<html><body><p>Verify your email address:</p><p><a href=\"{verification_url}\">Verify email</a></p></body></html>"
+            ),
+        );
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -400,6 +443,11 @@ pub struct EmailRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct TokenRequest {
     pub token: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+struct GenericMessage {
+    message: &'static str,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -567,9 +615,36 @@ async fn update_me(
         ("session_cookie" = [])
     )
 )]
-async fn verify_email(Json(request): Json<TokenRequest>) -> StatusCode {
-    drop(request.token);
-    StatusCode::NOT_IMPLEMENTED
+async fn verify_email(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<TokenRequest>,
+) -> impl IntoResponse {
+    match laks_db::email_verification::verify(&state.pool, &request.token).await {
+        Ok(true) => (
+            StatusCode::OK,
+            Json(GenericMessage {
+                message: "Email verified",
+            }),
+        )
+            .into_response(),
+        Ok(false) => (
+            StatusCode::BAD_REQUEST,
+            Json(GenericMessage {
+                message: "Invalid or expired verification token",
+            }),
+        )
+            .into_response(),
+        Err(error) => {
+            tracing::error!(%error, "Failed to verify email");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(GenericMessage {
+                    message: "Unable to verify email",
+                }),
+            )
+                .into_response()
+        }
+    }
 }
 
 #[utoipa::path(
@@ -584,9 +659,30 @@ async fn verify_email(Json(request): Json<TokenRequest>) -> StatusCode {
         ("session_cookie" = [])
     )
 )]
-async fn resend_verification(Json(request): Json<EmailRequest>) -> StatusCode {
-    drop(request.email);
-    StatusCode::NOT_IMPLEMENTED
+async fn resend_verification(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<EmailRequest>,
+) -> (StatusCode, Json<GenericMessage>) {
+    if state.resend_limiter.allow(&request.email) {
+        if let Ok(email) = EmailAddress::from_str(&request.email) {
+            if let Ok(Some(user)) = laks_db::users::get_by_email(&state.pool, &email).await {
+                if !user.email_verified {
+                    if let Err(error) =
+                        send_verification_email(&state, &user, state.mailer.as_ref()).await
+                    {
+                        tracing::error!(%error, "Failed to create resend verification email");
+                    }
+                }
+            }
+        }
+    }
+
+    (
+        StatusCode::ACCEPTED,
+        Json(GenericMessage {
+            message: "If an eligible account exists, a verification email will be sent",
+        }),
+    )
 }
 
 #[utoipa::path(
@@ -681,17 +777,8 @@ async fn register(
         }
     })?;
 
-    if let Some(mailer) = &state.mailer {
-        if let Err(error) = mailer
-            .send(
-                user.email.as_ref(),
-                "Laks test email",
-                "<html><body><p>Test email from Laks.</p></body></html>",
-            )
-            .await
-        {
-            tracing::error!(%error, "Failed to send registration test email");
-        }
+    if let Err(error) = send_verification_email(&state, &user, state.mailer.as_ref()).await {
+        tracing::error!(%error, "Failed to create registration verification email");
     }
 
     Ok((StatusCode::CREATED, Json(RegisterResponse::from(user))))
