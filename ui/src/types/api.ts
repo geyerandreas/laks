@@ -31,7 +31,7 @@ export type CreatedTokenResponse = TokenResponse & {
 export type EmailAddress = string;
 
 export interface EmailRequest {
-  email: string;
+  email: EmailAddress;
 }
 
 export interface IdentityResponse {

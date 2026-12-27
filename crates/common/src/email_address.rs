@@ -236,7 +236,14 @@ impl EmailAddress {
     /// This returns a Cow to avoid allocating a replacement String in the hopefully common
     /// case of lowercase input domains.
     ///
-    fn with_lowercase_domain<'a>(&'a self) -> Cow<'a, str> {
+    /// ```
+    /// use laks_common::email_address::EmailAddress;
+    /// use std::str::FromStr;
+    ///
+    /// let email = EmailAddress::from_str("John.Doe@Example.com").unwrap();
+    /// assert_eq!("John.Doe@example.com", email.with_lowercase_domain());
+    /// ```
+    pub fn with_lowercase_domain<'a>(&'a self) -> Cow<'a, str> {
         let (left, right) = split_at(&self.0).unwrap();
         if right
             .chars()
