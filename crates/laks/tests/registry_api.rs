@@ -76,6 +76,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
 
     let mut package = Package::sample();
     package.name = laks_common::NormalizedName::new("Friendly_Bard")?;
+    package.description = "# Friendly Bard\n\n## Usage\n\nCall `hello()`.\n".to_owned();
     let wheel = generate_wheel(&package)?;
     let filename = "friendly-bard-0.1.0-py3-none-any.whl";
     let boundary = "laks-registry-test-boundary";
@@ -162,6 +163,24 @@ async fn simple_api_upload_management_and_openapi_contracts()
         format!("/packages/friendly-bard/{filename}")
     );
 
+    let laks_metadata = client
+        .get(&project_url)
+        .header(ACCEPT, "application/vnd.laks.v1+json")
+        .send()
+        .await?;
+    assert_eq!(laks_metadata.status(), StatusCode::OK);
+    let laks_metadata: serde_json::Value = laks_metadata.json().await?;
+    assert_eq!(
+        laks_metadata["files"][0]["metadata"]["description"]
+            .as_str()
+            .map(str::trim),
+        Some(package.description.trim())
+    );
+    assert_eq!(
+        laks_metadata["files"][0]["metadata"]["description_content_type"],
+        "text/markdown"
+    );
+
     let root_html = client
         .get(format!("{base_url}/api/v1/registry/"))
         .send()
@@ -183,6 +202,16 @@ async fn simple_api_upload_management_and_openapi_contracts()
     assert_eq!(project_metadata["info"]["name"], "friendly-bard");
     assert_eq!(project_metadata["info"]["version"], "0.1.0");
     assert_eq!(project_metadata["info"]["author"], "Example Author");
+    assert_eq!(
+        project_metadata["info"]["description"]
+            .as_str()
+            .map(str::trim),
+        Some(package.description.trim())
+    );
+    assert_eq!(
+        project_metadata["info"]["description_content_type"],
+        "text/markdown"
+    );
     assert_eq!(project_metadata["info"]["yanked"], true);
     assert_eq!(project_metadata["urls"][0]["digests"]["sha256"], digest);
     assert_eq!(

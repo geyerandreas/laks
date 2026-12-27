@@ -58,7 +58,7 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
             &wheel.version,
             Some(&wheel.summary),
             Some(&wheel.description),
-            Some("text/plain"),
+            Some("text/markdown"),
             Some(&wheel.author),
             Some(&wheel.author_email),
             Some(&wheel.license),

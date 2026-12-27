@@ -254,7 +254,7 @@ describe('package details', () => {
     );
   });
 
-  it('renders a description safely and lets the user view its source', async () => {
+  it('renders a description safely without a source toggle', async () => {
     packageDetails.mockResolvedValue({
       ...packageMetadata,
       files: [
@@ -271,13 +271,7 @@ describe('package details', () => {
     const wrapper = await mountPage();
     expect(wrapper.find('.package-description h1').text()).toBe('Heading');
     expect(wrapper.find('.package-description script').exists()).toBe(false);
-    const toggle = wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Show source');
-    expect(toggle).toBeDefined();
-    await toggle!.trigger('click');
-    expect(wrapper.text()).toContain('# Heading');
-    expect(wrapper.find('.package-description').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Show source');
   });
 
   it('copies a selected release install command', async () => {

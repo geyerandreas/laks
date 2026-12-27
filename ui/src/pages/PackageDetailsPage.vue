@@ -66,7 +66,6 @@ const copiedHash = ref<string | null>(null);
 const clipboardError = ref(false);
 const copiedCommand = ref('');
 const commandError = ref(false);
-const showDescriptionSource = ref(false);
 const loading = ref(true);
 const error = ref(false);
 const tabs = [
@@ -89,7 +88,6 @@ watch(
     warehouseError.value = false;
     localPackages.value = null;
     localPackagesError.value = false;
-    showDescriptionSource.value = false;
     const url = `/api/v1/registry/${encodeURIComponent(name)}/`;
     void api<unknown>('/api/v1/registry/', {
       headers: { accept: 'application/vnd.laks.v1+json' },
@@ -153,9 +151,6 @@ function selectRequestedVersion() {
 }
 
 watch(() => route.query.version, selectRequestedVersion);
-watch(selectedVersion, () => {
-  showDescriptionSource.value = false;
-});
 
 function selectVersion(version: string) {
   selectedVersion.value = version;
@@ -404,27 +399,14 @@ async function copySha256(hash: string) {
                   v-if="metadata?.description"
                   aria-labelledby="description-heading"
                 >
-                  <div class="mb-3 flex items-center justify-between gap-3">
-                    <h2
-                      id="description-heading"
-                      class="text-lg font-semibold text-highlighted"
-                    >
-                      Description
-                    </h2>
-                    <UButton
-                      v-if="descriptionHtml"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      @click="showDescriptionSource = !showDescriptionSource"
-                    >
-                      {{
-                        showDescriptionSource ? 'Show rendered' : 'Show source'
-                      }}
-                    </UButton>
-                  </div>
+                  <h2
+                    id="description-heading"
+                    class="mb-3 text-lg font-semibold text-highlighted"
+                  >
+                    Description
+                  </h2>
                   <div
-                    v-if="descriptionHtml && !showDescriptionSource"
+                    v-if="descriptionHtml"
                     class="package-description text-sm text-toned"
                     v-html="descriptionHtml"
                   />
