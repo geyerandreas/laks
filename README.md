@@ -82,6 +82,11 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD="$LAKS_TOKEN" \
 Interactive OpenAPI documentation for the management API is served at
 `/api/docs`; the OpenAPI 3.1 document is at `/api/openapi.json`.
 
+The package details page includes version-specific pip and uv install commands,
+distribution file details, and dependency metadata. Package
+descriptions support Markdown rendering; other formats are shown as plain text.
+Use **Show source** to see the original Markdown metadata.
+
 ## Configuration
 
 ### Custom settings
