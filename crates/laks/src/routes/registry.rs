@@ -630,6 +630,7 @@ fn warehouse_info(
     let project_urls = metadata
         .project_urls
         .iter()
+        .flatten()
         .filter_map(|project_url| {
             let (label, url) = project_url.split_once(", ")?;
             Some((label.to_owned(), Value::String(url.to_owned())))
@@ -640,7 +641,7 @@ fn warehouse_info(
         "version": version,
         "summary": metadata.summary.as_ref().or(file.summary.as_ref()),
         "description": metadata.description.as_ref().or(file.description_text.as_ref()),
-        "description_content_type": metadata.description_content_type.as_str().as_ref(),
+        "description_content_type": metadata.description_content_type.as_ref().map(|d| d.as_str()).as_deref(),
         "author": metadata.author.as_ref().or(file.author.as_ref()),
         "author_email": metadata.author_email.as_ref().or(file.author_email.as_ref()),
         "maintainer": metadata.maintainer,
@@ -1202,7 +1203,12 @@ async fn persist_upload(
         &upload.metadata.version,
         upload.metadata.summary.as_deref(),
         upload.metadata.description.as_deref(),
-        Some(upload.metadata.description_content_type.as_str().as_ref()),
+        upload
+            .metadata
+            .description_content_type
+            .as_ref()
+            .map(|d| d.as_str())
+            .as_deref(),
         upload.metadata.author.as_deref(),
         upload.metadata.author_email.as_deref(),
         upload.metadata.license.as_deref(),

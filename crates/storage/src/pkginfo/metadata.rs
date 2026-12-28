@@ -60,10 +60,10 @@ pub struct Metadata {
     pub version: Version,
     /// A Platform specification describing an operating system supported by the distribution
     /// which is not listed in the “Operating System” Trove classifiers.
-    pub platforms: Vec<String>,
+    pub platforms: Option<Vec<String>>,
     /// Binary distributions containing a PKG-INFO file will use the Supported-Platform field
     /// in their metadata to specify the OS and CPU for which the binary distribution was compiled.
-    pub supported_platforms: Vec<String>,
+    pub supported_platforms: Option<Vec<String>>,
     /// A one-line summary of what the distribution does.
     pub summary: Option<String>,
     /// A longer description of the distribution that can run to several paragraphs.
@@ -84,16 +84,16 @@ pub struct Metadata {
     /// An SPDX expression indicating the license covering the distribution.
     pub license_expression: Option<String>,
     /// Paths to files containing the text of the licenses covering the distribution.
-    pub license_files: Vec<String>,
+    pub license_files: Option<Vec<String>>,
     /// Each entry is a string giving a single classification value for the distribution.
-    pub classifiers: Vec<String>,
+    pub classifiers: Option<Vec<String>>,
     /// Each entry contains a string naming some other distutils project required by this distribution.
-    pub requires_dist: Vec<String>,
+    pub requires_dist: Option<Vec<String>>,
     /// Each entry contains a string naming a Distutils project which is contained within this distribution.
-    pub provides_dist: Vec<String>,
+    pub provides_dist: Option<Vec<String>>,
     /// Each entry contains a string describing a distutils project’s distribution which this distribution renders obsolete,
     /// meaning that the two projects should not be installed at the same time.
-    pub obsoletes_dist: Vec<String>,
+    pub obsoletes_dist: Option<Vec<String>>,
     /// A string containing the maintainer’s name at a minimum; additional contact information may be provided.
     ///
     /// Note that this field is intended for use when a project is being maintained by someone other than the original author:
@@ -108,17 +108,17 @@ pub struct Metadata {
     /// This field specifies the Python version(s) that the distribution is guaranteed to be compatible with.
     pub requires_python: Option<String>,
     /// Each entry contains a string describing some dependency in the system that the distribution is to be used.
-    pub requires_external: Vec<String>,
+    pub requires_external: Option<Vec<String>>,
     /// A string containing a browsable URL for the project and a label for it, separated by a comma.
-    pub project_urls: Vec<String>,
+    pub project_urls: Option<Vec<String>>,
     /// A string containing the name of an optional feature. Must be a valid Python identifier.
     /// May be used to make a dependency conditional on whether the optional feature has been requested.
-    pub provides_extras: Vec<String>,
+    pub provides_extras: Option<Vec<String>>,
     /// A string stating the markup syntax (if any) used in the distribution’s description,
     /// so that tools can intelligently render the description.
-    pub description_content_type: DescriptionContentType,
+    pub description_content_type: Option<DescriptionContentType>,
     /// A string containing the name of another core metadata field.
-    pub dynamic: Vec<String>,
+    pub dynamic: Option<Vec<String>>,
 }
 
 impl Metadata {
@@ -150,7 +150,7 @@ impl Metadata {
                 .into_iter()
                 .filter(|value| value != "UNKNOWN")
                 .collect();
-            values
+            (!values.is_empty()).then_some(values)
         };
         let metadata_version: FileFormatVersion = headers
             .get_first_value("Metadata-Version")
@@ -217,9 +217,8 @@ impl Metadata {
             requires_external,
             project_urls,
             provides_extras,
-            description_content_type: DescriptionContentType::parse_lenient(
-                description_content_type.as_deref(),
-            ),
+            description_content_type: description_content_type
+                .map(|s| DescriptionContentType::parse_lenient(Some(&s))),
             dynamic,
         })
     }
@@ -237,7 +236,6 @@ impl FromStr for Metadata {
 mod tests {
     use laks_common::Version;
 
-    use super::DescriptionContentType;
     use super::Error;
     use super::FileFormatVersion;
     use super::Metadata;
@@ -258,10 +256,7 @@ mod tests {
         assert_eq!(meta.metadata_version, FileFormatVersion::V1_0);
         assert_eq!(meta.name, "asdf");
         assert_eq!(meta.version, Version::new("1.0").unwrap());
-        assert_eq!(
-            meta.description_content_type,
-            DescriptionContentType::default()
-        );
+        assert_eq!(meta.description_content_type, None);
 
         let s = "Metadata-Version: 1.0\nName: asdf\nVersion: 1.0\nDescription: a Python package";
         let meta: Metadata = s.parse().unwrap();
@@ -281,10 +276,7 @@ mod tests {
     fn test_serde_deserialize() {
         let input = r#"{"metadata_version": "2.3", "name": "example", "version": "1.0.0"}"#;
         let metadata: Metadata = serde_json::from_str(input).unwrap();
-        assert_eq!(
-            metadata.description_content_type,
-            DescriptionContentType::default()
-        );
+        assert_eq!(metadata.description_content_type, None);
     }
 
     #[test]
@@ -293,7 +285,7 @@ mod tests {
         let metadata: Metadata = input.parse().unwrap();
 
         assert_eq!(
-            metadata.description_content_type.media_type,
+            metadata.description_content_type.unwrap().media_type,
             DescriptionMediaType::Markdown {
                 variant: MarkdownVariant::CommonMark,
             }
