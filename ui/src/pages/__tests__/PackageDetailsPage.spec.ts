@@ -136,6 +136,67 @@ describe('package details', () => {
     expect(wrapper.text()).toContain('wheel-sha256-value');
   });
 
+  it('shows pip and uv install commands for the selected release', async () => {
+    const wrapper = await mountPage();
+    const tabs = wrapper.findAll('[role="tab"]');
+    const pipTab = tabs.find((tab) => tab.text() === 'pip');
+    const uvTab = tabs.find((tab) => tab.text() === 'uv');
+
+    expect(pipTab?.attributes('aria-selected')).toBe('true');
+    expect(wrapper.find('[role="tabpanel"]').text()).toBe(
+      'pip install demo-package==2.0.0',
+    );
+
+    expect(uvTab).toBeDefined();
+    await pipTab?.trigger('keydown', { key: 'ArrowRight' });
+    expect(uvTab?.attributes('aria-selected')).toBe('true');
+    expect(wrapper.find('[role="tabpanel"]').text()).toBe(
+      'uv add demo-package==2.0.0',
+    );
+
+    const versionSelect = wrapper.find('#package-version');
+    await versionSelect.trigger('click');
+    await nextTick();
+    const oldVersion = Array.from(
+      document.body.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent?.trim() === '1.0.0');
+    expect(oldVersion).toBeDefined();
+    oldVersion!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[role="tabpanel"]').text()).toBe(
+      'uv add demo-package==1.0.0',
+    );
+  });
+
+  it('copies the active install command and reports clipboard failures', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const wrapper = await mountPage();
+    const copyButton = wrapper.find(
+      'button[aria-label="Copy install command"]',
+    );
+
+    await copyButton.trigger('click');
+    expect(writeText).toHaveBeenCalledWith('pip install demo-package==2.0.0');
+    expect(
+      wrapper.find('button[aria-label="Install command copied"]').text(),
+    ).toContain('Copied');
+
+    writeText.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+    await wrapper
+      .find('button[aria-label="Install command copied"]')
+      .trigger('click');
+
+    expect(wrapper.find('[role="alert"]').text()).toContain(
+      'Select and copy it manually.',
+    );
+  });
+
   it('copies a release file SHA-256 digest when its copy action is used', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -144,13 +205,9 @@ describe('package details', () => {
     });
 
     const wrapper = await mountPage();
-    const copyButton = wrapper
-      .findAll('button')
-      .find((button) =>
-        /copy|sha.?256|hash/i.test(
-          `${button.text()} ${button.attributes('aria-label') ?? ''} ${button.attributes('title') ?? ''}`,
-        ),
-      );
+    const copyButton = wrapper.find(
+      'button[aria-label="Copy SHA256 for demo_package-2.0.0-py3-none-any.whl"]',
+    );
 
     expect(copyButton).toBeDefined();
     await copyButton!.trigger('click');

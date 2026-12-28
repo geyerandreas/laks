@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { z } from 'zod';
 import { api, apiBase } from '@/api';
+import CodeGroup from '@/components/CodeGroup.vue';
 import { packageDetails } from '@/composables/usePackages';
 import type { ProjectDetailsJson, ProjectDetailsLaksJson } from '@/types/api';
 
@@ -90,6 +91,16 @@ const releaseFiles = computed(
     ) ?? [],
 );
 const metadata = computed(() => releaseFiles.value[0]?.metadata);
+const installCommands = computed(() => {
+  const packageName = details.value?.project_name;
+  if (!packageName || !selectedVersion.value) return [];
+
+  const packageVersion = `${packageName}==${selectedVersion.value}`;
+  return [
+    { label: 'pip', command: `pip install ${packageVersion}` },
+    { label: 'uv', command: `uv add ${packageVersion}` },
+  ];
+});
 const fileDetails = computed(
   () => new Map(simple.value?.files.map((file) => [file.filename, file])),
 );
@@ -214,6 +225,16 @@ async function copySha256(hash: string) {
             class="w-48"
           />
         </div>
+
+        <section aria-labelledby="install-heading">
+          <h2
+            id="install-heading"
+            class="mb-3 text-lg font-semibold text-highlighted"
+          >
+            Install
+          </h2>
+          <CodeGroup :items="installCommands" label="Install with" />
+        </section>
 
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <div class="min-w-0 space-y-6">
