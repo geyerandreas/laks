@@ -19,4 +19,23 @@ describe('package descriptions', () => {
     expect(renderPackageDescription('**text**', null)).toBeNull();
     expect(renderPackageDescription('Plain text', 'text/plain')).toBeNull();
   });
+
+  it('respects normalized Markdown variants', () => {
+    const description = '~~removed~~';
+    expect(
+      renderPackageDescription(
+        description,
+        'text/markdown; charset=UTF-8; variant=GFM',
+      ),
+    ).toContain('<del>removed</del>');
+    expect(
+      renderPackageDescription(
+        description,
+        'text/markdown; charset=UTF-8; variant=CommonMark',
+      ),
+    ).toContain('~~removed~~');
+    expect(renderPackageDescription(description, 'text/markdown')).toContain(
+      '<del>removed</del>',
+    );
+  });
 });

@@ -178,7 +178,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
     );
     assert_eq!(
         laks_metadata["files"][0]["metadata"]["description_content_type"],
-        "text/markdown"
+        "text/markdown; charset=UTF-8; variant=GFM"
     );
 
     let root_html = client
@@ -210,7 +210,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
     );
     assert_eq!(
         project_metadata["info"]["description_content_type"],
-        "text/markdown"
+        "text/markdown; charset=UTF-8; variant=GFM"
     );
     assert_eq!(project_metadata["info"]["yanked"], true);
     assert_eq!(project_metadata["urls"][0]["digests"]["sha256"], digest);

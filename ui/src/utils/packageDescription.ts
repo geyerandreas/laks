@@ -9,7 +9,11 @@ export function renderPackageDescription(
   if (type !== 'text/markdown') return null;
 
   try {
-    const html = marked.parse(description, { async: false });
+    const commonMark =
+      /(?:^|;)\s*variant\s*=\s*(?:"commonmark"|commonmark)\s*(?:;|$)/i.test(
+        contentType ?? '',
+      );
+    const html = marked.parse(description, { async: false, gfm: !commonMark });
     return DOMPurify.sanitize(html, {
       FORBID_TAGS: ['style', 'img'],
     });
