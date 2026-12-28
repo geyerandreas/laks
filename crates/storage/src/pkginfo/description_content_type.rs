@@ -569,19 +569,5 @@ mod tests {
             with_params
         );
         assert!(serde_json::from_str::<DescriptionContentType>("{}").is_err());
-
-        let metadata = crate::pkginfo::Metadata {
-            description_content_type: with_params,
-            ..Default::default()
-        };
-        let json = serde_json::to_value(&metadata).unwrap();
-        assert_eq!(
-            json["description_content_type"],
-            metadata.description_content_type.to_string()
-        );
-        assert_eq!(
-            serde_json::from_value::<crate::pkginfo::Metadata>(json).unwrap(),
-            metadata
-        );
     }
 }

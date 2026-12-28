@@ -1,5 +1,6 @@
 use std::str::FromStr;
 
+use laks_common::Version;
 use mailparse::MailHeaderMap;
 use serde::{Deserialize, Serialize};
 
@@ -49,98 +50,74 @@ impl FromStr for FileFormatVersion {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Metadata {
     /// Version of the file format.
     pub metadata_version: FileFormatVersion,
     /// The name of the distribution.
     pub name: String,
     /// A string containing the distribution’s version number.
-    pub version: String,
+    pub version: Version,
     /// A Platform specification describing an operating system supported by the distribution
     /// which is not listed in the “Operating System” Trove classifiers.
-    #[serde(default)]
     pub platforms: Vec<String>,
     /// Binary distributions containing a PKG-INFO file will use the Supported-Platform field
     /// in their metadata to specify the OS and CPU for which the binary distribution was compiled.
-    #[serde(default)]
     pub supported_platforms: Vec<String>,
     /// A one-line summary of what the distribution does.
-    #[serde(default)]
     pub summary: Option<String>,
     /// A longer description of the distribution that can run to several paragraphs.
-    #[serde(default)]
     pub description: Option<String>,
     /// A list of additional keywords, separated by commas, to be used to
     /// assist searching for the distribution in a larger catalog.
-    #[serde(default)]
     pub keywords: Option<String>,
     /// A string containing the URL for the distribution’s home page.
-    #[serde(default)]
     pub home_page: Option<String>,
     /// A string containing the URL from which this version of the distribution can be downloaded.
-    #[serde(default)]
     pub download_url: Option<String>,
     /// A string containing the author’s name at a minimum; additional contact information may be provided.
-    #[serde(default)]
     pub author: Option<String>,
     /// A string containing the author’s e-mail address. It can contain a name and e-mail address in the legal forms for a RFC-822 `From:` header.
-    #[serde(default)]
     pub author_email: Option<String>,
     /// Text indicating the license covering the distribution where the license is not a selection from the `License` Trove classifiers or an SPDX license expression.
-    #[serde(default)]
     pub license: Option<String>,
     /// An SPDX expression indicating the license covering the distribution.
-    #[serde(default)]
     pub license_expression: Option<String>,
     /// Paths to files containing the text of the licenses covering the distribution.
-    #[serde(default)]
     pub license_files: Vec<String>,
     /// Each entry is a string giving a single classification value for the distribution.
-    #[serde(default)]
     pub classifiers: Vec<String>,
     /// Each entry contains a string naming some other distutils project required by this distribution.
-    #[serde(default)]
     pub requires_dist: Vec<String>,
     /// Each entry contains a string naming a Distutils project which is contained within this distribution.
-    #[serde(default)]
     pub provides_dist: Vec<String>,
     /// Each entry contains a string describing a distutils project’s distribution which this distribution renders obsolete,
     /// meaning that the two projects should not be installed at the same time.
-    #[serde(default)]
     pub obsoletes_dist: Vec<String>,
     /// A string containing the maintainer’s name at a minimum; additional contact information may be provided.
     ///
     /// Note that this field is intended for use when a project is being maintained by someone other than the original author:
     /// it should be omitted if it is identical to `author`.
-    #[serde(default)]
     pub maintainer: Option<String>,
     /// A string containing the maintainer’s e-mail address.
     /// It can contain a name and e-mail address in the legal forms for a RFC-822 `From:` header.
     ///
     /// Note that this field is intended for use when a project is being maintained by someone other than the original author:
     /// it should be omitted if it is identical to `author_email`.
-    #[serde(default)]
     pub maintainer_email: Option<String>,
     /// This field specifies the Python version(s) that the distribution is guaranteed to be compatible with.
-    #[serde(default)]
     pub requires_python: Option<String>,
     /// Each entry contains a string describing some dependency in the system that the distribution is to be used.
-    #[serde(default)]
     pub requires_external: Vec<String>,
     /// A string containing a browsable URL for the project and a label for it, separated by a comma.
-    #[serde(default)]
     pub project_urls: Vec<String>,
     /// A string containing the name of an optional feature. Must be a valid Python identifier.
     /// May be used to make a dependency conditional on whether the optional feature has been requested.
-    #[serde(default)]
     pub provides_extras: Vec<String>,
     /// A string stating the markup syntax (if any) used in the distribution’s description,
     /// so that tools can intelligently render the description.
-    #[serde(default)]
     pub description_content_type: DescriptionContentType,
     /// A string containing the name of another core metadata field.
-    #[serde(default)]
     pub dynamic: Vec<String>,
 }
 
@@ -217,7 +194,7 @@ impl Metadata {
         Ok(Metadata {
             metadata_version,
             name,
-            version,
+            version: version.parse()?,
             platforms,
             supported_platforms,
             summary,
@@ -258,6 +235,8 @@ impl FromStr for Metadata {
 
 #[cfg(test)]
 mod tests {
+    use laks_common::Version;
+
     use super::DescriptionContentType;
     use super::Error;
     use super::FileFormatVersion;
@@ -278,7 +257,7 @@ mod tests {
         let meta = Metadata::parse(s.as_bytes()).unwrap();
         assert_eq!(meta.metadata_version, FileFormatVersion::V1_0);
         assert_eq!(meta.name, "asdf");
-        assert_eq!(meta.version, "1.0");
+        assert_eq!(meta.version, Version::new("1.0").unwrap());
         assert_eq!(
             meta.description_content_type,
             DescriptionContentType::default()

@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
-use std::{borrow::Borrow, fmt, ops::Deref, str::FromStr};
+use std::{
+    borrow::Borrow,
+    cmp::Ordering,
+    fmt,
+    hash::{Hash, Hasher},
+    ops::Deref,
+    str::FromStr,
+};
 use thiserror::Error;
 use utoipa::{
     PartialSchema, ToSchema,
@@ -20,7 +27,7 @@ pub enum VersionError {
 /// [PEP 440](https://packaging.python.org/en/latest/specifications/version-specifiers/)
 /// and stores the normalized version. For example, `v1.0RC1` is stored as
 /// `1.0rc1`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type)]
 #[serde(try_from = "String")]
 #[sqlx(transparent)]
 pub struct Version(String);
@@ -36,6 +43,10 @@ impl Version {
         Ok(Self(parsed.to_string()))
     }
 
+    pub fn new_unchecked(version: impl AsRef<str>) -> Self {
+        Self(version.as_ref().to_string())
+    }
+
     /// Returns the canonical version as a string slice.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -49,6 +60,11 @@ impl Version {
     /// Returns whether `version` is a valid PEP 440 version.
     pub fn is_valid(version: impl AsRef<str>) -> bool {
         version.as_ref().parse::<pep440_rs::Version>().is_ok()
+    }
+
+    fn as_pep440(&self) -> pep440_rs::Version {
+        pep440_rs::Version::from_str(&self.0)
+            .expect("Version invariant violated: inner string is valid PEP 440")
     }
 }
 
@@ -107,6 +123,32 @@ impl FromStr for Version {
 impl Borrow<str> for Version {
     fn borrow(&self) -> &str {
         &self.0
+    }
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_pep440().cmp(&other.as_pep440())
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Version {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Version {}
+
+impl Hash for Version {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_pep440().hash(state);
     }
 }
 

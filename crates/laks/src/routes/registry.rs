@@ -7,7 +7,7 @@ use axum::{
 };
 use blake2::{Blake2b, digest::consts::U32};
 use laks_appstate::AppState;
-use laks_common::NormalizedName;
+use laks_common::{NormalizedName, Version};
 use laks_db::{error::ProjectDatabaseError, registry::Package};
 use laks_storage::{
     file::FileStorage,
@@ -942,7 +942,7 @@ struct UploadParts {
     file_bytes: Vec<u8>,
     filename: String,
     name: String,
-    version: String,
+    version: Version,
     sha256_digest: Option<String>,
     md5_digest: Option<String>,
     blake2_digest: Option<String>,
@@ -970,7 +970,7 @@ async fn parse_upload(mut multipart: Multipart) -> Result<UploadParts, (StatusCo
         file_bytes: Vec::new(),
         filename: String::new(),
         name: String::new(),
-        version: String::new(),
+        version: Version::new_unchecked("1.0.0"),
         sha256_digest: None,
         md5_digest: None,
         blake2_digest: None,
@@ -998,10 +998,12 @@ async fn parse_upload(mut multipart: Multipart) -> Result<UploadParts, (StatusCo
                     .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?;
             }
             "version" => {
-                parts.version = field
-                    .text()
-                    .await
-                    .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?;
+                parts.version = Version::new_unchecked(
+                    &field
+                        .text()
+                        .await
+                        .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?,
+                );
             }
             "sha256_digest" => {
                 parts.sha256_digest = Some(

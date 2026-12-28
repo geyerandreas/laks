@@ -1,5 +1,6 @@
 use std::io;
 
+use laks_common::version::VersionError;
 use mailparse::MailParseError;
 use thiserror::Error;
 use zip::result::ZipError;
@@ -30,4 +31,7 @@ pub enum Error {
     /// Invalid metadata file format version
     #[error("invalid metadata file format version found: {0}")]
     InvalidMetadataFileFormatVersion(String),
+    /// Version parse error
+    #[error(transparent)]
+    VersionParseError(#[from] VersionError),
 }
