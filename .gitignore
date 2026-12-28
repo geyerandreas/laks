@@ -33,3 +33,6 @@ target
 laks.toml
 
 .DS_Store
+
+# rumld generated files
+.rumdl*
