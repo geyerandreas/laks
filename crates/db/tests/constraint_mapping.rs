@@ -145,7 +145,7 @@ async fn assert_release_with_unknown_package_id_is_a_foreign_key_violation(
     let result = laks_db::registry::add_release(
         pool,
         999_999,
-        &Version::new_unchecked("1.0.0"),
+        &Version::new("1.0.0")?,
         None,
         None,
         None,
