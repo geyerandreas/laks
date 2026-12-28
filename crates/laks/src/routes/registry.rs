@@ -943,7 +943,7 @@ struct UploadParts {
     file_bytes: Vec<u8>,
     filename: String,
     name: String,
-    version: Version,
+    version: Option<Version>,
     sha256_digest: Option<String>,
     md5_digest: Option<String>,
     blake2_digest: Option<String>,
@@ -971,7 +971,7 @@ async fn parse_upload(mut multipart: Multipart) -> Result<UploadParts, (StatusCo
         file_bytes: Vec::new(),
         filename: String::new(),
         name: String::new(),
-        version: Version::new_unchecked("1.0.0"),
+        version: None,
         sha256_digest: None,
         md5_digest: None,
         blake2_digest: None,
@@ -999,12 +999,20 @@ async fn parse_upload(mut multipart: Multipart) -> Result<UploadParts, (StatusCo
                     .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?;
             }
             "version" => {
-                parts.version = Version::new_unchecked(
-                    &field
-                        .text()
-                        .await
-                        .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?,
-                );
+                let version = field
+                    .text()
+                    .await
+                    .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?;
+                parts.version = if version.is_empty() {
+                    None
+                } else {
+                    Some(Version::new(version).map_err(|_| {
+                        (
+                            StatusCode::BAD_REQUEST,
+                            "Invalid package version".to_owned(),
+                        )
+                    })?)
+                };
             }
             "sha256_digest" => {
                 parts.sha256_digest = Some(
@@ -1075,7 +1083,10 @@ fn validate_upload(
     if (!parts.name.is_empty()
         && NormalizedName::new(&parts.name).ok().as_deref()
             != NormalizedName::new(&metadata.name).ok().as_deref())
-        || (!parts.version.is_empty() && parts.version != metadata.version)
+        || parts
+            .version
+            .as_ref()
+            .is_some_and(|version| version != &metadata.version)
     {
         return Err((
             StatusCode::BAD_REQUEST,

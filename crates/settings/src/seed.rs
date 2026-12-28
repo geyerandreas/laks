@@ -28,10 +28,11 @@ pub struct Package {
 }
 
 impl Package {
+    #[expect(clippy::expect_used, reason = "the sample version is a valid constant")]
     pub fn sample() -> Self {
         Self {
             name: NormalizedName::from_unchecked("lorem"),
-            version: Version::new_unchecked("0.1.0"),
+            version: Version::new("0.1.0").expect("sample version is valid"),
             requires_python: "3.10".to_owned(),
             platforms: vec!["Linux".to_owned()],
             summary: "A sample package".to_owned(),
@@ -332,7 +333,7 @@ pub fn generate_fake_wheels(
         for version in 1..=version_count {
             let package = Package {
                 name: name.clone(),
-                version: Version::new_unchecked(format!("0.{version}.0")),
+                version: Version::new(format!("0.{version}.0")).map_err(std::io::Error::other)?,
                 requires_python: requires_python.clone(),
                 platforms: vec![platform.to_owned()],
                 summary: format!("{summary}: {name}"),
@@ -426,7 +427,7 @@ mod tests {
                 .entry(&wheel.name)
                 .or_insert_with(|| (wheel.requires_python.clone(), Vec::new()));
             assert_eq!(project_versions.0, wheel.requires_python);
-            project_versions.1.push(wheel.version.as_str());
+            project_versions.1.push(wheel.version.to_string());
 
             let source_dist = &wheel.source_dist;
             assert!(source_dist.path.is_file());
