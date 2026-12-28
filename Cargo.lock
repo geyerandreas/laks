@@ -1436,6 +1436,7 @@ dependencies = [
  "flate2",
  "fs-err",
  "futures",
+ "laks-common",
  "mailparse",
  "object_store",
  "rfc2047-decoder",

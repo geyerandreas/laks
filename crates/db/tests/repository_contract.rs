@@ -13,6 +13,7 @@
 mod support;
 
 use chrono::Utc;
+use laks_common::Version;
 use laks_common::email_address::EmailAddress;
 use laks_common::user_name::UserName;
 use laks_db::email_verification;
@@ -183,7 +184,7 @@ async fn run_full_contract(pool: &DbPool) -> Result<(), Box<dyn std::error::Erro
     let release = laks_db::registry::add_release(
         pool,
         package.id,
-        "1.0.0",
+        &Version::new_unchecked("1.0.0"),
         Some("summary"),
         None,
         None,

@@ -7,7 +7,7 @@ use axum::{
 };
 use blake2::{Blake2b, digest::consts::U32};
 use laks_appstate::AppState;
-use laks_common::NormalizedName;
+use laks_common::{NormalizedName, Version};
 use laks_db::{error::ProjectDatabaseError, registry::Package};
 use laks_storage::{
     file::FileStorage,
@@ -630,6 +630,7 @@ fn warehouse_info(
     let project_urls = metadata
         .project_urls
         .iter()
+        .flatten()
         .filter_map(|project_url| {
             let (label, url) = project_url.split_once(", ")?;
             Some((label.to_owned(), Value::String(url.to_owned())))
@@ -640,7 +641,7 @@ fn warehouse_info(
         "version": version,
         "summary": metadata.summary.as_ref().or(file.summary.as_ref()),
         "description": metadata.description.as_ref().or(file.description_text.as_ref()),
-        "description_content_type": metadata.description_content_type.as_str().as_ref(),
+        "description_content_type": metadata.description_content_type.as_ref().map(|d| d.as_str()).as_deref(),
         "author": metadata.author.as_ref().or(file.author.as_ref()),
         "author_email": metadata.author_email.as_ref().or(file.author_email.as_ref()),
         "maintainer": metadata.maintainer,
@@ -942,7 +943,7 @@ struct UploadParts {
     file_bytes: Vec<u8>,
     filename: String,
     name: String,
-    version: String,
+    version: Version,
     sha256_digest: Option<String>,
     md5_digest: Option<String>,
     blake2_digest: Option<String>,
@@ -970,7 +971,7 @@ async fn parse_upload(mut multipart: Multipart) -> Result<UploadParts, (StatusCo
         file_bytes: Vec::new(),
         filename: String::new(),
         name: String::new(),
-        version: String::new(),
+        version: Version::new_unchecked("1.0.0"),
         sha256_digest: None,
         md5_digest: None,
         blake2_digest: None,
@@ -998,10 +999,12 @@ async fn parse_upload(mut multipart: Multipart) -> Result<UploadParts, (StatusCo
                     .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?;
             }
             "version" => {
-                parts.version = field
-                    .text()
-                    .await
-                    .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?;
+                parts.version = Version::new_unchecked(
+                    &field
+                        .text()
+                        .await
+                        .map_err(|_| (StatusCode::BAD_REQUEST, "Bad request".to_owned()))?,
+                );
             }
             "sha256_digest" => {
                 parts.sha256_digest = Some(
@@ -1200,7 +1203,12 @@ async fn persist_upload(
         &upload.metadata.version,
         upload.metadata.summary.as_deref(),
         upload.metadata.description.as_deref(),
-        Some(upload.metadata.description_content_type.as_str().as_ref()),
+        upload
+            .metadata
+            .description_content_type
+            .as_ref()
+            .map(|d| d.as_str())
+            .as_deref(),
         upload.metadata.author.as_deref(),
         upload.metadata.author_email.as_deref(),
         upload.metadata.license.as_deref(),

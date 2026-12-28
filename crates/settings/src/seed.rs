@@ -1,6 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::{Compression, write::GzEncoder};
-use laks_common::NormalizedName;
+use laks_common::{NormalizedName, Version};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::{Cursor, Write};
@@ -14,7 +14,7 @@ const PACKAGE_SOURCE: &[u8] = b"def hello():\n    return 'Hello from Rust-genera
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     pub name: NormalizedName,
-    pub version: String,
+    pub version: Version,
     pub requires_python: String,
     pub platforms: Vec<String>,
     pub summary: String,
@@ -31,7 +31,7 @@ impl Package {
     pub fn sample() -> Self {
         Self {
             name: NormalizedName::from_unchecked("lorem"),
-            version: "0.1.0".to_owned(),
+            version: Version::new_unchecked("0.1.0"),
             requires_python: "3.10".to_owned(),
             platforms: vec!["Linux".to_owned()],
             summary: "A sample package".to_owned(),
@@ -50,7 +50,7 @@ impl Package {
 pub struct GeneratedWheel {
     pub name: NormalizedName,
     pub filename: String,
-    pub version: String,
+    pub version: Version,
     pub requires_python: String,
     pub summary: String,
     pub description: String,
@@ -68,7 +68,7 @@ pub struct GeneratedWheel {
 pub struct GeneratedSourceDist {
     pub name: NormalizedName,
     pub filename: String,
-    pub version: String,
+    pub version: Version,
     pub requires_python: String,
     pub summary: String,
     pub description: String,
@@ -378,7 +378,7 @@ provides a wheel and a source archive for inspecting or testing package workflow
             );
             let package = Package {
                 name: name.clone(),
-                version: version.clone(),
+                version: Version::new_unchecked(version.clone()),
                 requires_python: requires_python.clone(),
                 platforms: vec![platform.to_owned()],
                 summary: format!("{summary}: {name}"),

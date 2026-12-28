@@ -212,6 +212,10 @@ async fn simple_api_upload_management_and_openapi_contracts()
         project_metadata["info"]["description_content_type"],
         "text/markdown; charset=UTF-8; variant=GFM"
     );
+    assert_eq!(
+        project_metadata["info"]["project_urls"],
+        serde_json::json!({})
+    );
     assert_eq!(project_metadata["info"]["yanked"], true);
     assert_eq!(project_metadata["urls"][0]["digests"]["sha256"], digest);
     assert_eq!(
