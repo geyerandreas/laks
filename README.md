@@ -5,7 +5,7 @@
 [![image](https://img.shields.io/pypi/l/ruff.svg)](https://github.com/astral-sh/ruff/blob/main/LICENSE)
 [![CI](https://github.com/geyerandreas/laks/actions/workflows/ci.yml/badge.svg)](https://github.com/geyerandreas/laks/actions/workflows/ci.yml)
 
-**[Getting Started](#getting-started) • [Documentation](https://geyerandreas.github.io/laks/)**
+**[Quick Start](#quick-start) • [Documentation](https://geyerandreas.github.io/laks/)**
 
 </div>
 
@@ -14,13 +14,16 @@ support for GitHub sign-in. Laks is a Rust web application built with Axum and
 Tokio, and a Vue 3 frontend built with Vite. It is designed to be
 lightweight, fast, and easy to deploy.
 
-## Getting Started
+## Quick Start
 
-To start the development server you just run
-
-```sh
-bacon run-long
+<!-- ```sh
+# docker run -d \
+#   --publish 8080:8080 \
+#   --volume laks-data:/app/.laks \
+#   ghcr.io/geyerandreas/laks:sha-a0ad273
 ```
+
+Open <http://localhost:8080>, login with the created admin account. -->
 
 ## Production container
 
@@ -250,8 +253,15 @@ automatically.
 
 ## Contributing
 
-tba
+External code contributions are not open yet, as we are still stabilizing the
+internal APIs and preparing contributor tooling across frontend and backend.
+
+Contributions will be very welcome in the near future, and we are actively putting together:
+
+• [CONTRIBUTING.md](CONTRIBUTING.md) with architecture notes, coding conventions, and the pull request workflow
+• Local development setup covering backend and frontend tests
+• Starter issues labeled {{good first issue}} and {{help wanted}} once the contribution guide lands
 
 ## License
 
-[MIT](LICENSE)
+Released under the MIT License. See [LICENSE](LICENSE) for the full text.
