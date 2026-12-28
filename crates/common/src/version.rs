@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    borrow::Borrow,
     cmp::Ordering,
     fmt,
     hash::{Hash, Hasher},
@@ -120,12 +119,6 @@ impl FromStr for Version {
     }
 }
 
-impl Borrow<str> for Version {
-    fn borrow(&self) -> &str {
-        &self.0
-    }
-}
-
 impl Ord for Version {
     fn cmp(&self, other: &Self) -> Ordering {
         self.as_pep440().cmp(&other.as_pep440())
@@ -155,7 +148,10 @@ impl Hash for Version {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use std::{
+        collections::{BTreeSet, HashSet, hash_map::RandomState},
+        hash::BuildHasher,
+    };
 
     #[test]
     fn normalizes_pep_440_versions() {
@@ -184,12 +180,23 @@ mod tests {
     }
 
     #[test]
-    fn supports_borrow_lookup() {
-        let mut versions = HashSet::new();
-        versions.insert(Version::new("v1.0").unwrap());
+    fn compares_and_looks_up_pep_440_versions() {
+        let version = Version::new("v1.0").unwrap();
+        let equivalent = Version::new("1.0.0").unwrap();
+        let later = Version::new("1.0.1").unwrap();
+        let hasher = RandomState::new();
 
-        assert!(versions.contains("1.0"));
-        assert!(!versions.contains("v1.0"));
+        assert_eq!(version, equivalent);
+        assert!(version < later);
+        assert_eq!(hasher.hash_one(&version), hasher.hash_one(&equivalent));
+
+        let versions = HashSet::from([version.clone()]);
+        assert!(versions.contains(&equivalent));
+        assert!(!versions.contains(&later));
+
+        let versions = BTreeSet::from([version]);
+        assert!(versions.contains(&equivalent));
+        assert!(!versions.contains(&later));
     }
 
     #[test]
