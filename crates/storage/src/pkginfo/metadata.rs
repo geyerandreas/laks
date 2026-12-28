@@ -3,7 +3,7 @@ use std::str::FromStr;
 use mailparse::MailHeaderMap;
 use serde::{Deserialize, Serialize};
 
-use crate::pkginfo::error::Error;
+use crate::pkginfo::{description_content_type::DescriptionContentType, error::Error};
 
 #[derive(
     Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
@@ -138,7 +138,7 @@ pub struct Metadata {
     /// A string stating the markup syntax (if any) used in the distribution’s description,
     /// so that tools can intelligently render the description.
     #[serde(default)]
-    pub description_content_type: Option<String>,
+    pub description_content_type: DescriptionContentType,
     /// A string containing the name of another core metadata field.
     #[serde(default)]
     pub dynamic: Vec<String>,
@@ -240,7 +240,9 @@ impl Metadata {
             requires_external,
             project_urls,
             provides_extras,
-            description_content_type,
+            description_content_type: DescriptionContentType::parse_lenient(
+                description_content_type.as_deref(),
+            ),
             dynamic,
         })
     }
@@ -256,9 +258,11 @@ impl FromStr for Metadata {
 
 #[cfg(test)]
 mod tests {
+    use super::DescriptionContentType;
     use super::Error;
     use super::FileFormatVersion;
     use super::Metadata;
+    use crate::pkginfo::description_content_type::{DescriptionMediaType, MarkdownVariant};
 
     #[test]
     fn test_parse_from_str() {
@@ -275,6 +279,10 @@ mod tests {
         assert_eq!(meta.metadata_version, FileFormatVersion::V1_0);
         assert_eq!(meta.name, "asdf");
         assert_eq!(meta.version, "1.0");
+        assert_eq!(
+            meta.description_content_type,
+            DescriptionContentType::default()
+        );
 
         let s = "Metadata-Version: 1.0\nName: asdf\nVersion: 1.0\nDescription: a Python package";
         let meta: Metadata = s.parse().unwrap();
@@ -293,6 +301,23 @@ mod tests {
     #[test]
     fn test_serde_deserialize() {
         let input = r#"{"metadata_version": "2.3", "name": "example", "version": "1.0.0"}"#;
-        let _metadata: Metadata = serde_json::from_str(input).unwrap();
+        let metadata: Metadata = serde_json::from_str(input).unwrap();
+        assert_eq!(
+            metadata.description_content_type,
+            DescriptionContentType::default()
+        );
+    }
+
+    #[test]
+    fn test_parse_description_content_type() {
+        let input = "Metadata-Version: 2.1\nName: example\nVersion: 1.0\nDescription-Content-Type: text/markdown; variant=CommonMark";
+        let metadata: Metadata = input.parse().unwrap();
+
+        assert_eq!(
+            metadata.description_content_type.media_type,
+            DescriptionMediaType::Markdown {
+                variant: MarkdownVariant::CommonMark,
+            }
+        );
     }
 }

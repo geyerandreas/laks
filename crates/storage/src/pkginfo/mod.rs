@@ -1,3 +1,4 @@
+mod description_content_type;
 mod distribution;
 mod error;
 mod metadata;
