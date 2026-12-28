@@ -1,5 +1,5 @@
 use crate::error::{ProjectDatabaseError, Result};
-use laks_common::NormalizedName;
+use laks_common::{NormalizedName, Version};
 use laks_settings::database::DbPool;
 use serde::Serialize;
 use sqlx::prelude::FromRow;
@@ -291,7 +291,7 @@ pub async fn add_package(
 pub async fn add_release(
     pool: &DbPool,
     package_id: i32,
-    version: &str,
+    version: &Version,
     summary: Option<&str>,
     description_text: Option<&str>,
     description_content_type: Option<&str>,
@@ -461,7 +461,7 @@ pub async fn add_package_file(
     pool: &DbPool,
     package_id: i32,
     filename: &str,
-    version: &str,
+    version: &Version,
     requires_python: Option<&str>,
     sha256_hash: &str,
     file_path: &str,

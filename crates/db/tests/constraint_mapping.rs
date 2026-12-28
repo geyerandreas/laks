@@ -10,8 +10,8 @@
 mod support;
 
 use chrono::Utc;
-use laks_common::email_address::EmailAddress;
 use laks_common::user_name::UserName;
+use laks_common::{Version, email_address::EmailAddress};
 use laks_db::users::{self, UserCreate};
 use laks_settings::database::DbPool;
 use sqlx::error::ErrorKind;
@@ -143,7 +143,16 @@ async fn assert_release_with_unknown_package_id_is_a_foreign_key_violation(
     pool: &DbPool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let result = laks_db::registry::add_release(
-        pool, 999_999, "1.0.0", None, None, None, None, None, None, None,
+        pool,
+        999_999,
+        &Version::new_unchecked("1.0.0"),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .await;
 
