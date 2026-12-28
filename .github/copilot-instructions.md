@@ -15,7 +15,6 @@ Use these repository scopes when applicable:
 
 - `be` for backend changes, including Rust services and APIs.
 - `ui` for frontend changes in `ui/`.
-- `docs` for documentation changes.
 
 Use the scope that best fits the change. For changes spanning multiple areas, omit the scope rather than inventing a new
 one.
