@@ -35,32 +35,7 @@ patterns outlined below.
 
 ---
 
-## 3. Operational & Verification Commands
-
-Before declaring a task finished, execute validation steps using the following workflows:
-
-### Backend Validation
-
-```bash
-# Formats, lints, and runs backend tests
-cargo fmt --check
-cargo clippy -- -D warnings
-cargo test
-```
-
-### Frontend Validation
-
-```bash
-# Commands must be executed inside the ui/ directory
-cd ui
-bun run lint
-bun run typecheck
-bun run test:unit # if configured
-```
-
----
-
-## 5. Security & Maintenance Principles
+## 3. Security & Maintenance Principles
 
 - **No Hardcoded Secrets**: Never write API keys, database credentials, or secret keys into code or logs. Utilize `.env`
   files or system environment variables.
