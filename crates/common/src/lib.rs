@@ -5,4 +5,4 @@ pub mod user_name;
 pub mod version;
 
 pub use normalized_name::NormalizedName;
-pub use version::Version;
+pub use version::{Version, VersionSpecifier};

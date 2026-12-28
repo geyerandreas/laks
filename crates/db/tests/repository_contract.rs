@@ -13,14 +13,62 @@
 mod support;
 
 use chrono::Utc;
-use laks_common::Version;
 use laks_common::email_address::EmailAddress;
 use laks_common::user_name::UserName;
+use laks_common::{Version, VersionSpecifier};
 use laks_db::email_verification;
 use laks_db::tokens::{self, CreateToken};
 use laks_db::users::{self, UserCreate, UserUpdate};
 use laks_email::outbox::PayloadCipher;
 use laks_settings::database::DbPool;
+
+#[tokio::test]
+async fn version_types_sqlite_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+    let pool = sqlx::SqlitePool::connect("sqlite::memory:").await?;
+    let version = Version::new("v1.0RC1")?;
+    let specifier = VersionSpecifier::new("== 1.*")?;
+    let (decoded_version, decoded_specifier): (Version, VersionSpecifier) =
+        sqlx::query_as("SELECT ?, ?")
+            .bind(&version)
+            .bind(&specifier)
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(decoded_version.to_string(), "1.0rc1");
+    assert_eq!(decoded_specifier, specifier);
+    let (version_text, specifier_text): (String, String) = sqlx::query_as("SELECT ?, ?")
+        .bind(&version)
+        .bind(&specifier)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(
+        (version_text.as_str(), specifier_text.as_str()),
+        ("1.0rc1", "==1.*")
+    );
+    let (normalized,): (Version,) = sqlx::query_as("SELECT 'v1.0RC1'").fetch_one(&pool).await?;
+    assert_eq!(normalized.to_string(), "1.0rc1");
+    assert!(
+        sqlx::query_as::<_, (Version,)>("SELECT 'invalid'")
+            .fetch_one(&pool)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query_as::<_, (VersionSpecifier,)>("SELECT 'invalid'")
+            .fetch_one(&pool)
+            .await
+            .is_err()
+    );
+
+    fn supports_postgres<
+        T: sqlx::Type<sqlx::Postgres>
+            + for<'q> sqlx::Encode<'q, sqlx::Postgres>
+            + for<'r> sqlx::Decode<'r, sqlx::Postgres>,
+    >() {
+    }
+    supports_postgres::<Version>();
+    supports_postgres::<VersionSpecifier>();
+    Ok(())
+}
 
 /// End-to-end contract shared by every backend: user lifecycle, sessions,
 /// API tokens, email verification, and the package registry catalog.
@@ -184,7 +232,7 @@ async fn run_full_contract(pool: &DbPool) -> Result<(), Box<dyn std::error::Erro
     let release = laks_db::registry::add_release(
         pool,
         package.id,
-        &Version::new_unchecked("1.0.0"),
+        &Version::new("1.0.0")?,
         Some("summary"),
         None,
         None,

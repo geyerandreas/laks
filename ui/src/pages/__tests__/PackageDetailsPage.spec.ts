@@ -282,10 +282,73 @@ describe('package details', () => {
     });
     const wrapper = await mountPage();
     await wrapper
-      .get('button[aria-label="Copy pip install command"]')
+      .get('button[aria-label="Copy install command"]')
       .trigger('click');
     expect(writeText).toHaveBeenCalledWith(
       expect.stringContaining("'demo-package==2.0.0'"),
+    );
+  });
+
+  it('shows pip and uv install commands for the selected release', async () => {
+    const wrapper = await mountPage();
+    const tabs = wrapper.findAll('[role="tab"]');
+    const pipTab = tabs.find((tab) => tab.text() === 'pip');
+    const uvTab = tabs.find((tab) => tab.text() === 'uv');
+
+    expect(pipTab?.attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('pre[role="tabpanel"]').text()).toContain(
+      `python -m pip install --index-url '${window.location.origin}/api/v1/registry/' 'demo-package==2.0.0'`,
+    );
+
+    expect(uvTab).toBeDefined();
+    await pipTab?.trigger('keydown', { key: 'ArrowRight' });
+    expect(uvTab?.attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('pre[role="tabpanel"]').text()).toContain(
+      `uv pip install --index-url '${window.location.origin}/api/v1/registry/' 'demo-package==2.0.0'`,
+    );
+
+    const versionSelect = wrapper.find('#package-version');
+    await versionSelect.trigger('click');
+    await nextTick();
+    const oldVersion = Array.from(
+      document.body.querySelectorAll('[role="option"]'),
+    ).find((option) => option.textContent?.trim() === '1.0.0');
+    expect(oldVersion).toBeDefined();
+    oldVersion!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.get('pre[role="tabpanel"]').text()).toContain(
+      `uv pip install --index-url '${window.location.origin}/api/v1/registry/' 'demo-package==1.0.0'`,
+    );
+  });
+
+  it('copies the active install command and reports clipboard failures', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const wrapper = await mountPage();
+    const copyButton = wrapper.find(
+      'button[aria-label="Copy install command"]',
+    );
+
+    await copyButton.trigger('click');
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("'demo-package==2.0.0'"),
+    );
+    expect(
+      wrapper.find('button[aria-label="Install command copied"]').text(),
+    ).toContain('Copied');
+
+    writeText.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+    await wrapper
+      .find('button[aria-label="Install command copied"]')
+      .trigger('click');
+
+    expect(wrapper.find('[role="alert"]').text()).toContain(
+      'Select and copy it manually.',
     );
   });
 
@@ -298,14 +361,10 @@ describe('package details', () => {
 
     const wrapper = await mountPage();
     await openFilesTab(wrapper);
-    const copyButton = wrapper
-      .findAll('button')
-      .find((button) =>
-        button.attributes('aria-label')?.startsWith('Copy SHA256'),
-      );
-
-    expect(copyButton).toBeDefined();
-    await copyButton!.trigger('click');
+    const copyButton = wrapper.get(
+      'button[aria-label="Copy SHA256 for demo_package-2.0.0-py3-none-any.whl"]',
+    );
+    await copyButton.trigger('click');
     expect(writeText).toHaveBeenCalledWith('release-sha256-value');
   });
 });

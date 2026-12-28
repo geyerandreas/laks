@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { z } from 'zod';
 import { api, apiBase } from '@/api';
+import CodeGroup from '@/components/CodeGroup.vue';
 import { packageDetails } from '@/composables/usePackages';
 import type { ProjectDetailsJson, ProjectDetailsLaksJson } from '@/types/api';
 import { renderPackageDescription } from '@/utils/packageDescription';
@@ -64,8 +65,6 @@ const localPackagesError = ref(false);
 const selectedVersion = ref('');
 const copiedHash = ref<string | null>(null);
 const clipboardError = ref(false);
-const copiedCommand = ref('');
-const commandError = ref(false);
 const loading = ref(true);
 const error = ref(false);
 const tabs = [
@@ -194,11 +193,11 @@ const installCommands = computed(() => {
   const requirement = `${details.value?.project_name ?? ''}==${selectedVersion.value}`;
   return [
     {
-      name: 'pip',
+      label: 'pip',
       command: `python -m pip install --index-url ${shellQuote(indexUrl.value)} ${shellQuote(requirement)}`,
     },
     {
-      name: 'uv',
+      label: 'uv',
       command: `uv pip install --index-url ${shellQuote(indexUrl.value)} ${shellQuote(requirement)}`,
     },
   ];
@@ -231,16 +230,6 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 }
 
-async function copyCommand(command: string) {
-  try {
-    await navigator.clipboard.writeText(command);
-    copiedCommand.value = command;
-    commandError.value = false;
-  } catch {
-    copiedCommand.value = '';
-    commandError.value = true;
-  }
-}
 const projectLinks = computed(() =>
   [
     ...(metadata.value?.project_urls ?? []).flatMap((projectUrl) => {
@@ -359,41 +348,7 @@ async function copySha256(hash: string) {
                   >
                     Install
                   </h2>
-                  <UAlert
-                    v-if="commandError"
-                    color="error"
-                    variant="soft"
-                    title="Unable to copy command"
-                    description="Select and copy the command manually."
-                    class="mb-3"
-                  />
-                  <div class="space-y-2">
-                    <div
-                      v-for="item in installCommands"
-                      :key="item.name"
-                      class="flex items-start gap-2 rounded border border-default p-3"
-                    >
-                      <div class="min-w-0 flex-1">
-                        <span class="text-xs font-medium text-muted">{{
-                          item.name
-                        }}</span>
-                        <code
-                          class="mt-1 block break-all text-sm text-highlighted"
-                          >{{ item.command }}</code
-                        >
-                      </div>
-                      <UButton
-                        color="neutral"
-                        variant="outline"
-                        size="xs"
-                        icon="i-lucide-copy"
-                        :aria-label="`Copy ${item.name} install command`"
-                        @click="copyCommand(item.command)"
-                      >
-                        {{ copiedCommand === item.command ? 'Copied' : 'Copy' }}
-                      </UButton>
-                    </div>
-                  </div>
+                  <CodeGroup :items="installCommands" label="Install with" />
                 </section>
                 <section
                   v-if="metadata?.description"

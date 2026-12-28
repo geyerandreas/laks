@@ -80,7 +80,23 @@ async fn simple_api_upload_management_and_openapi_contracts()
     let wheel = generate_wheel(&package)?;
     let filename = "friendly-bard-0.1.0-py3-none-any.whl";
     let boundary = "laks-registry-test-boundary";
-    let body = multipart_upload_body(boundary, filename, &wheel);
+    for (version, expected) in [
+        (Some("invalid"), StatusCode::BAD_REQUEST),
+        (Some("0.2.0"), StatusCode::BAD_REQUEST),
+    ] {
+        let response = client
+            .post(format!("{base_url}/api/v1/registry/legacy/"))
+            .basic_auth("__token__", Some(token))
+            .header(
+                CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(multipart_upload_body(boundary, filename, &wheel, version))
+            .send()
+            .await?;
+        assert_eq!(response.status(), expected);
+    }
+    let body = multipart_upload_body(boundary, filename, &wheel, Some("v0.1.0"));
 
     let upload = client
         .post(format!("{base_url}/api/v1/registry/legacy/"))
@@ -93,6 +109,20 @@ async fn simple_api_upload_management_and_openapi_contracts()
         .send()
         .await?;
     assert_eq!(upload.status(), StatusCode::OK);
+
+    for version in [None, Some("")] {
+        let response = client
+            .post(format!("{base_url}/api/v1/registry/legacy/"))
+            .basic_auth("__token__", Some(token))
+            .header(
+                CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(multipart_upload_body(boundary, filename, &wheel, version))
+            .send()
+            .await?;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+    }
 
     let yank = client
         .patch(format!(
@@ -326,7 +356,12 @@ async fn simple_api_upload_management_and_openapi_contracts()
     Ok(())
 }
 
-fn multipart_upload_body(boundary: &str, filename: &str, content: &[u8]) -> Vec<u8> {
+fn multipart_upload_body(
+    boundary: &str,
+    filename: &str,
+    content: &[u8],
+    version: Option<&str>,
+) -> Vec<u8> {
     let mut body = Vec::new();
 
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
@@ -341,7 +376,9 @@ fn multipart_upload_body(boundary: &str, filename: &str, content: &[u8]) -> Vec<
     body.extend_from_slice(b"\r\n");
     append_multipart_field(&mut body, boundary, ":action", "file_upload");
     append_multipart_field(&mut body, boundary, "name", "Friendly_Bard");
-    append_multipart_field(&mut body, boundary, "version", "0.1.0");
+    if let Some(version) = version {
+        append_multipart_field(&mut body, boundary, "version", version);
+    }
     append_multipart_field(&mut body, boundary, "requires_python", ">=3.10");
     let digest = hex::encode(Sha256::digest(content));
     append_multipart_field(&mut body, boundary, "sha256_digest", &digest);
