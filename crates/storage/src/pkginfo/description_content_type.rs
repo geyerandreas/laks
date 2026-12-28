@@ -24,7 +24,7 @@
 //! # Examples
 //!
 //! ```
-//! # use your_crate::description_content_type::{
+//! # use crate::pkginfo::description_content_type::{
 //! #     DescriptionContentType, DescriptionMediaType, MarkdownVariant,
 //! # };
 //! let parsed = DescriptionContentType::parse_lenient(Some("text/markdown"));
