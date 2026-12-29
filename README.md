@@ -27,12 +27,14 @@ Open <http://localhost:8080>, login with the created admin account. -->
 
 ## Production container
 
-Pushing a `v*` tag publishes multi-platform images to
-`ghcr.io/geyerandreas/laks`, including versioned tags and `latest`. The image
-can also be published manually from the Actions tab. Set `LAKS_ADMIN_PASSWORD`
-before the first start and persist `/app/.laks` for the database and uploaded
-packages. GHCR packages are private by default; make the package public in
-GitHub package settings if anonymous pulls are needed:
+Pushing a `v*` tag publishes a `linux/amd64` image to
+`ghcr.io/geyerandreas/laks`. Stable semantic version tags also update `latest`;
+prereleases do not. The image can also be published manually from the Actions
+tab using a SHA tag. The runtime has no shell and runs as UID/GID `10001`.
+Set `LAKS_ADMIN_PASSWORD` before the first start and persist `/app/.laks` for
+the database and uploaded packages. Existing volumes or bind mounts must be
+writable by UID/GID `10001`. GHCR packages are private by default; make the
+package public in GitHub package settings if anonymous pulls are needed:
 
 ```sh
 docker run --publish 8080:8080 \
