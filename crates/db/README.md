@@ -10,6 +10,19 @@ through the `DatabaseProvider` trait in [`src/provider.rs`](./src/provider.rs).
 | [`entity/`](./entity/)       | SeaORM entities                       |
 | [`migration/`](./migration/) | SeaORM migrations for both backends   |
 
+## Create a PostgreSQL Database
+
+```sh
+docker run -d \
+  --name postgres17 \
+  -e POSTGRES_USER=laks \  
+  -e POSTGRES_PASSWORD=lakspwd \   
+  -e POSTGRES_DB=laks \
+  -p 127.0.0.1:5432:5432 \
+  -v pgdata17:/var/lib/postgresql/data \
+  postgres:17
+```
+
 ## Identity persistence
 
 The identity schema uses `users`, `sessions`, `accounts`, and `verifications`.
