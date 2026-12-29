@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { rcompare, valid } from '@renovatebot/pep440';
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { z } from 'zod';
 import { api, apiBase } from '@/api';
 import CodeGroup from '@/components/CodeGroup.vue';
 import { packageDetails } from '@/composables/usePackages';
 import type { ProjectDetailsJson, ProjectDetailsLaksJson } from '@/types/api';
+import { renderPackageDescription } from '@/utils/packageDescription';
 
 const metadataSchema = z.object({
   version: z.string(),
@@ -21,9 +23,25 @@ const metadataSchema = z.object({
   home_page: z.string().nullish(),
   requires_python: z.string().nullish(),
   requires_dist: z.array(z.string()).nullish(),
+  provides_extras: z.array(z.string()).nullish(),
+  requires_external: z.array(z.string()).nullish(),
   keywords: z.string().nullish(),
   classifiers: z.array(z.string()).nullish(),
   project_urls: z.array(z.string()).nullish(),
+});
+
+const warehouseSchema = z.object({
+  releases: z.record(
+    z.string(),
+    z.array(
+      z.object({
+        filename: z.string(),
+        packagetype: z.string(),
+        size: z.number().nonnegative(),
+        upload_time_iso_8601: z.string().nullish(),
+      }),
+    ),
+  ),
 });
 
 function parseDetails(details: ProjectDetailsLaksJson) {
@@ -37,13 +55,22 @@ function parseDetails(details: ProjectDetailsLaksJson) {
 }
 
 const route = useRoute();
+const router = useRouter();
 const details = ref<ReturnType<typeof parseDetails> | null>(null);
 const simple = ref<ProjectDetailsJson | null>(null);
+const warehouse = ref<z.infer<typeof warehouseSchema> | null>(null);
+const warehouseError = ref(false);
+const localPackages = ref<Set<string> | null>(null);
+const localPackagesError = ref(false);
 const selectedVersion = ref('');
 const copiedHash = ref<string | null>(null);
 const clipboardError = ref(false);
 const loading = ref(true);
 const error = ref(false);
+const tabs = [
+  { label: 'Overview', value: 'overview', slot: 'overview' },
+  { label: 'Distribution files', value: 'files', slot: 'files' },
+];
 
 watch(
   () => String(route.params.name),
@@ -56,7 +83,34 @@ watch(
     error.value = false;
     details.value = null;
     simple.value = null;
+    warehouse.value = null;
+    warehouseError.value = false;
+    localPackages.value = null;
+    localPackagesError.value = false;
     const url = `/api/v1/registry/${encodeURIComponent(name)}/`;
+    void api<unknown>('/api/v1/registry/', {
+      headers: { accept: 'application/vnd.laks.v1+json' },
+    })
+      .then((response) => {
+        const projects = z
+          .object({ projects: z.array(z.object({ name: z.string() })) })
+          .parse(response).projects;
+        if (active) {
+          localPackages.value = new Set(
+            projects.map((project) => normalizeName(project.name)),
+          );
+        }
+      })
+      .catch(() => {
+        if (active) localPackagesError.value = true;
+      });
+    void api<unknown>(`/api/v1/registry/${encodeURIComponent(name)}/json`)
+      .then((response) => {
+        if (active) warehouse.value = warehouseSchema.parse(response);
+      })
+      .catch(() => {
+        if (active) warehouseError.value = true;
+      });
     try {
       const [metadata, files] = await Promise.all([
         packageDetails(name),
@@ -67,9 +121,7 @@ watch(
       if (!active) return;
       details.value = parseDetails(metadata);
       simple.value = files;
-      selectedVersion.value =
-        details.value.files[details.value.files.length - 1]?.metadata.version ??
-        '';
+      selectRequestedVersion();
     } catch {
       if (active) error.value = true;
     } finally {
@@ -80,10 +132,30 @@ watch(
 );
 
 const versions = computed(() =>
-  [
-    ...new Set(details.value?.files.map((file) => file.metadata.version)),
-  ].reverse(),
+  [...new Set(details.value?.files.map((file) => file.metadata.version))].sort(
+    (a, b) => {
+      if (valid(a) && valid(b)) return rcompare(a, b);
+      if (valid(a)) return -1;
+      if (valid(b)) return 1;
+      return b.localeCompare(a);
+    },
+  ),
 );
+function selectRequestedVersion() {
+  const requested = route.query.version;
+  selectedVersion.value =
+    typeof requested === 'string' && versions.value.includes(requested)
+      ? requested
+      : (versions.value[0] ?? '');
+}
+
+watch(() => route.query.version, selectRequestedVersion);
+
+function selectVersion(version: string) {
+  selectedVersion.value = version;
+  void router.replace({ query: { ...route.query, version } });
+}
+
 const releaseFiles = computed(
   () =>
     details.value?.files.filter(
@@ -91,19 +163,73 @@ const releaseFiles = computed(
     ) ?? [],
 );
 const metadata = computed(() => releaseFiles.value[0]?.metadata);
-const installCommands = computed(() => {
-  const packageName = details.value?.project_name;
-  if (!packageName || !selectedVersion.value) return [];
-
-  const packageVersion = `${packageName}==${selectedVersion.value}`;
-  return [
-    { label: 'pip', command: `pip install ${packageVersion}` },
-    { label: 'uv', command: `uv add ${packageVersion}` },
-  ];
-});
 const fileDetails = computed(
   () => new Map(simple.value?.files.map((file) => [file.filename, file])),
 );
+const warehouseFiles = computed(
+  () =>
+    new Map(
+      (warehouse.value?.releases[selectedVersion.value] ?? []).map((file) => [
+        file.filename,
+        file,
+      ]),
+    ),
+);
+const descriptionHtml = computed(() =>
+  metadata.value?.description
+    ? renderPackageDescription(
+        metadata.value.description,
+        metadata.value.description_content_type,
+      )
+    : null,
+);
+const indexUrl = computed(
+  () => new URL('/api/v1/registry/', apiBase || window.location.origin).href,
+);
+function shellQuote(value: string) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+const installCommands = computed(() => {
+  const requirement = `${details.value?.project_name ?? ''}==${selectedVersion.value}`;
+  return [
+    {
+      label: 'pip',
+      command: `python -m pip install --index-url ${shellQuote(indexUrl.value)} ${shellQuote(requirement)}`,
+    },
+    {
+      label: 'uv',
+      command: `uv pip install --index-url ${shellQuote(indexUrl.value)} ${shellQuote(requirement)}`,
+    },
+  ];
+});
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+function formatDate(value: string | null | undefined) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : dateFormat.format(date);
+}
+
+function isYanked(filename: string) {
+  const yanked = fileDetails.value.get(filename)?.yanked;
+  return yanked === true || typeof yanked === 'string';
+}
+
+function normalizeName(name: string) {
+  return name.toLowerCase().replace(/[-_.]+/g, '-');
+}
+
+function localDependency(requirement: string) {
+  const name = requirement.match(/^\s*([a-zA-Z0-9][a-zA-Z0-9._-]*)/)?.[1];
+  return name && localPackages.value?.has(normalizeName(name)) ? name : null;
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
+}
+
 const projectLinks = computed(() =>
   [
     ...(metadata.value?.project_urls ?? []).flatMap((projectUrl) => {
@@ -211,153 +337,209 @@ async function copySha256(hash: string) {
         description="This package has no distributions to display."
       />
       <template v-else>
-        <div class="flex flex-wrap items-center gap-3">
-          <label
-            for="package-version"
-            class="text-sm font-medium text-highlighted"
-          >
-            Release
-          </label>
-          <USelectMenu
-            v-model="selectedVersion"
-            id="package-version"
-            :items="versions"
-            class="w-48"
-          />
-        </div>
-
-        <section aria-labelledby="install-heading">
-          <h2
-            id="install-heading"
-            class="mb-3 text-lg font-semibold text-highlighted"
-          >
-            Install
-          </h2>
-          <CodeGroup :items="installCommands" label="Install with" />
-        </section>
-
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div class="min-w-0 space-y-6">
-            <section
-              v-if="metadata?.description"
-              aria-labelledby="description-heading"
-            >
-              <h2
-                id="description-heading"
-                class="mb-3 text-lg font-semibold text-highlighted"
-              >
-                Description
-              </h2>
-              <p class="whitespace-pre-wrap wrap-break-word text-sm text-toned">
-                {{ metadata.description }}
-              </p>
-            </section>
-
-            <section aria-labelledby="files-heading">
-              <h2
-                id="files-heading"
-                class="mb-3 text-lg font-semibold text-highlighted"
-              >
-                Distribution files
-              </h2>
-              <UAlert
-                v-if="clipboardError"
-                color="error"
-                variant="soft"
-                title="Unable to copy SHA256"
-                description="Select and copy the hash manually."
-                class="mb-3"
-              />
-              <UCard :ui="{ body: 'p-0 sm:p-0' }">
-                <ul class="divide-y divide-default">
-                  <li
-                    v-for="file in releaseFiles"
-                    :key="file.filename"
-                    class="space-y-2 p-4"
+          <UTabs :items="tabs" default-value="overview" class="min-w-0">
+            <template #overview>
+              <div class="space-y-6">
+                <section aria-labelledby="install-heading">
+                  <h2
+                    id="install-heading"
+                    class="mb-3 text-lg font-semibold text-highlighted"
                   >
-                    <UBadge
-                      v-if="fileDetails.get(file.filename)?.yanked"
-                      color="error"
-                      variant="subtle"
-                      :aria-label="
-                        typeof fileDetails.get(file.filename)?.yanked ===
-                        'string'
-                          ? `Yanked release: ${fileDetails.get(file.filename)?.yanked}`
-                          : 'Yanked release'
-                      "
+                    Install
+                  </h2>
+                  <CodeGroup :items="installCommands" label="Install with" />
+                </section>
+                <section
+                  v-if="metadata?.description"
+                  aria-labelledby="description-heading"
+                >
+                  <h2
+                    id="description-heading"
+                    class="mb-3 text-lg font-semibold text-highlighted"
+                  >
+                    Description
+                  </h2>
+                  <div
+                    v-if="descriptionHtml"
+                    class="package-description text-sm text-toned"
+                    v-html="descriptionHtml"
+                  />
+                  <p
+                    v-else
+                    class="whitespace-pre-wrap wrap-break-word text-sm text-toned"
+                  >
+                    {{ metadata.description }}
+                  </p>
+                </section>
+              </div>
+            </template>
+            <template #files>
+              <section aria-labelledby="files-heading">
+                <h2
+                  id="files-heading"
+                  class="mb-3 text-lg font-semibold text-highlighted"
+                >
+                  Distribution files
+                </h2>
+                <p v-if="warehouseError" class="mb-3 text-sm text-muted">
+                  Upload dates and file details are unavailable.
+                </p>
+                <UAlert
+                  v-if="clipboardError"
+                  color="error"
+                  variant="soft"
+                  title="Unable to copy SHA256"
+                  description="Select and copy the hash manually."
+                  class="mb-3"
+                />
+                <UCard :ui="{ body: 'p-0 sm:p-0' }">
+                  <ul class="divide-y divide-default">
+                    <li
+                      v-for="file in releaseFiles"
+                      :key="file.filename"
+                      class="space-y-2 p-4"
                     >
-                      {{
-                        typeof fileDetails.get(file.filename)?.yanked ===
-                        'string'
-                          ? `Yanked: ${fileDetails.get(file.filename)?.yanked}`
-                          : 'Yanked'
-                      }}
-                    </UBadge>
-                    <a
-                      v-if="downloadUrl(file.filename)"
-                      :href="downloadUrl(file.filename) ?? undefined"
-                      class="inline-flex max-w-full items-start gap-2 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                    >
-                      <UIcon
-                        name="i-lucide-download"
-                        class="mt-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span class="break-all">{{ file.filename }}</span>
-                    </a>
-                    <p
-                      v-else
-                      class="break-all text-sm font-medium text-highlighted"
-                    >
-                      {{ file.filename }}
-                    </p>
-                    <div
-                      v-if="fileDetails.get(file.filename)?.hashes.sha256"
-                      class="flex flex-wrap items-center gap-2 break-all text-xs text-muted"
-                    >
-                      <span>
-                        SHA256:
-                        {{ fileDetails.get(file.filename)?.hashes.sha256 }}
-                      </span>
-                      <UButton
-                        size="xs"
-                        color="neutral"
-                        variant="outline"
-                        icon="i-lucide-copy"
-                        :aria-label="`Copy SHA256 for ${file.filename}`"
-                        @click="
-                          copySha256(
-                            fileDetails.get(file.filename)?.hashes.sha256 ?? '',
-                          )
+                      <UBadge
+                        v-if="isYanked(file.filename)"
+                        color="error"
+                        variant="subtle"
+                        :aria-label="
+                          typeof fileDetails.get(file.filename)?.yanked ===
+                          'string'
+                            ? `Yanked release: ${fileDetails.get(file.filename)?.yanked}`
+                            : 'Yanked release'
                         "
                       >
                         {{
-                          copiedHash ===
-                          fileDetails.get(file.filename)?.hashes.sha256
-                            ? 'Copied'
-                            : 'Copy SHA256'
+                          typeof fileDetails.get(file.filename)?.yanked ===
+                          'string'
+                            ? `Yanked: ${fileDetails.get(file.filename)?.yanked}`
+                            : 'Yanked'
                         }}
-                      </UButton>
-                    </div>
-                    <p
-                      v-if="fileDetails.get(file.filename)?.['requires-python']"
-                      class="text-xs text-muted"
-                    >
-                      Python:
-                      {{ fileDetails.get(file.filename)?.['requires-python'] }}
-                    </p>
-                  </li>
-                </ul>
-              </UCard>
-            </section>
-          </div>
+                      </UBadge>
+                      <a
+                        v-if="downloadUrl(file.filename)"
+                        :href="downloadUrl(file.filename) ?? undefined"
+                        class="inline-flex max-w-full items-start gap-2 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                      >
+                        <UIcon
+                          name="i-lucide-download"
+                          class="mt-0.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span class="break-all">{{ file.filename }}</span>
+                      </a>
+                      <p
+                        v-else
+                        class="break-all text-sm font-medium text-highlighted"
+                      >
+                        {{ file.filename }}
+                      </p>
+                      <p
+                        v-if="warehouseFiles.get(file.filename)"
+                        class="text-xs text-muted"
+                      >
+                        {{
+                          warehouseFiles.get(file.filename)?.packagetype ===
+                          'bdist_wheel'
+                            ? 'Wheel'
+                            : warehouseFiles.get(file.filename)?.packagetype ===
+                                'sdist'
+                              ? 'Source distribution'
+                              : warehouseFiles.get(file.filename)?.packagetype
+                        }}
+                        · Archive size:
+                        {{
+                          formatBytes(
+                            warehouseFiles.get(file.filename)?.size ?? 0,
+                          )
+                        }}
+                        <span
+                          v-if="
+                            formatDate(
+                              warehouseFiles.get(file.filename)
+                                ?.upload_time_iso_8601,
+                            )
+                          "
+                        >
+                          · Uploaded
+                          {{
+                            formatDate(
+                              warehouseFiles.get(file.filename)
+                                ?.upload_time_iso_8601,
+                            )
+                          }}
+                        </span>
+                      </p>
+                      <div
+                        v-if="fileDetails.get(file.filename)?.hashes.sha256"
+                        class="flex flex-wrap items-center gap-2 break-all text-xs text-muted"
+                      >
+                        <span>
+                          SHA256:
+                          {{ fileDetails.get(file.filename)?.hashes.sha256 }}
+                        </span>
+                        <UButton
+                          size="xs"
+                          color="neutral"
+                          variant="outline"
+                          icon="i-lucide-copy"
+                          :aria-label="`Copy SHA256 for ${file.filename}`"
+                          @click="
+                            copySha256(
+                              fileDetails.get(file.filename)?.hashes.sha256 ??
+                                '',
+                            )
+                          "
+                        >
+                          {{
+                            copiedHash ===
+                            fileDetails.get(file.filename)?.hashes.sha256
+                              ? 'Copied'
+                              : 'Copy SHA256'
+                          }}
+                        </UButton>
+                      </div>
+                      <p
+                        v-if="
+                          fileDetails.get(file.filename)?.['requires-python']
+                        "
+                        class="text-xs text-muted"
+                      >
+                        Python:
+                        {{
+                          fileDetails.get(file.filename)?.['requires-python']
+                        }}
+                      </p>
+                    </li>
+                  </ul>
+                </UCard>
+              </section>
+            </template>
+          </UTabs>
 
           <section aria-labelledby="metadata-heading">
+            <div class="mb-6 space-y-2">
+              <label
+                for="package-version"
+                class="block mb-3 text-lg font-semibold text-highlighted"
+              >
+                Release
+              </label>
+              <USelectMenu
+                id="package-version"
+                :model-value="selectedVersion"
+                :items="versions"
+                class="w-full"
+                @update:model-value="selectVersion"
+              />
+            </div>
             <h2
               id="metadata-heading"
               class="mb-3 text-lg font-semibold text-highlighted"
             >
-              Release details
+              Details
             </h2>
             <UCard>
               <dl class="space-y-4 text-sm">
@@ -389,15 +571,61 @@ async function copySha256(hash: string) {
                   </dd>
                 </div>
                 <div v-if="metadata?.requires_dist?.length">
-                  <dt class="text-muted">Dependencies</dt>
+                  <dt class="text-muted">Direct dependency requirements</dt>
                   <dd class="mt-1">
+                    <p class="mb-2 text-xs text-muted">
+                      Markers and extras determine when a requirement applies.
+                    </p>
+                    <p
+                      v-if="localPackagesError"
+                      class="mb-2 text-xs text-muted"
+                    >
+                      Local package links are unavailable.
+                    </p>
                     <ul class="space-y-1">
                       <li
                         v-for="dependency in metadata.requires_dist"
                         :key="dependency"
                         class="wrap-break-word text-highlighted"
                       >
-                        {{ dependency }}
+                        <template v-if="localDependency(dependency)">
+                          <RouterLink
+                            :to="`/package/${encodeURIComponent(localDependency(dependency) ?? '')}/details`"
+                            class="text-primary hover:underline"
+                            >{{ localDependency(dependency) }}</RouterLink
+                          >{{
+                            dependency
+                              .trimStart()
+                              .slice(localDependency(dependency)?.length)
+                          }}
+                        </template>
+                        <template v-else>{{ dependency }}</template>
+                      </li>
+                    </ul>
+                  </dd>
+                </div>
+                <div v-if="metadata?.provides_extras?.length">
+                  <dt class="text-muted">Optional extras</dt>
+                  <dd class="mt-1 flex flex-wrap gap-1">
+                    <UBadge
+                      v-for="extra in metadata.provides_extras"
+                      :key="extra"
+                      color="neutral"
+                      variant="subtle"
+                      >{{ extra }}</UBadge
+                    >
+                  </dd>
+                </div>
+                <div v-if="metadata?.requires_external?.length">
+                  <dt class="text-muted">External requirements</dt>
+                  <dd class="mt-1">
+                    <ul class="space-y-1">
+                      <li
+                        v-for="requirement in metadata.requires_external"
+                        :key="requirement"
+                        class="wrap-break-word text-highlighted"
+                      >
+                        {{ requirement }}
                       </li>
                     </ul>
                   </dd>
@@ -455,6 +683,8 @@ async function copySha256(hash: string) {
                     !metadata?.license_expression &&
                     !metadata?.license &&
                     !metadata?.requires_dist?.length &&
+                    !metadata?.provides_extras?.length &&
+                    !metadata?.requires_external?.length &&
                     !projectLinks.length &&
                     !keywords.length &&
                     !metadata?.classifiers?.length
@@ -471,3 +701,51 @@ async function copySha256(hash: string) {
     </template>
   </div>
 </template>
+
+<style scoped>
+.package-description {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.package-description :deep(h1),
+.package-description :deep(h2),
+.package-description :deep(h3) {
+  margin: 1.25em 0 0.5em;
+  font-weight: 600;
+  color: var(--ui-text-highlighted);
+}
+.package-description :deep(h1) {
+  font-size: 1.25rem;
+}
+.package-description :deep(h2) {
+  font-size: 1.125rem;
+}
+.package-description :deep(p),
+.package-description :deep(pre),
+.package-description :deep(ul),
+.package-description :deep(ol),
+.package-description :deep(blockquote) {
+  margin: 0.75em 0;
+}
+.package-description :deep(ul) {
+  list-style: disc;
+  padding-inline-start: 1.5rem;
+}
+.package-description :deep(ol) {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+}
+.package-description :deep(a) {
+  color: var(--ui-primary);
+  text-decoration: underline;
+}
+.package-description :deep(pre) {
+  overflow-x: auto;
+  padding: 0.75rem;
+  background: var(--ui-bg-elevated);
+}
+.package-description :deep(blockquote) {
+  border-inline-start: 2px solid var(--ui-border);
+  padding-inline-start: 1rem;
+}
+</style>

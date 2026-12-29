@@ -44,6 +44,13 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
         std::process::exit(1);
     });
 
+    let content_type = laks_storage::pkginfo::DescriptionContentType {
+        media_type: laks_storage::pkginfo::DescriptionMediaType::Markdown {
+            variant: laks_storage::pkginfo::MarkdownVariant::Gfm,
+        },
+        ..Default::default()
+    };
+    let content_type = content_type.as_str();
     for wheel in wheels {
         let package = laks_db::registry::add_package(&pool, &wheel.name)
             .await
@@ -58,7 +65,7 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
             &wheel.version,
             Some(&wheel.summary),
             Some(&wheel.description),
-            Some("text/plain"),
+            Some(content_type.as_ref()),
             Some(&wheel.author),
             Some(&wheel.author_email),
             Some(&wheel.license),

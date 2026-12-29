@@ -15,7 +15,10 @@
     "dependencies": {
         "@iconify-json/lucide": "^1.2.169",
         "@nuxt/ui": "^4.13.3",
+        "@renovatebot/pep440": "^6.0.1",
         "@vueuse/core": "^15.1.0",
+        "dompurify": "^3.5.2",
+        "marked": "^18.4.4",
         "ofetch": "^1.5.1",
         "tailwindcss": "^4.3.5",
         "vue": "^3.5.48",
