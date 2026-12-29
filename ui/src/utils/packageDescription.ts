@@ -16,6 +16,7 @@ export function renderPackageDescription(
     const html = marked.parse(description, { async: false, gfm: !commonMark });
     return DOMPurify.sanitize(html, {
       FORBID_TAGS: ['style', 'img'],
+      FORBID_ATTR: ['style'],
     });
   } catch {
     return null;
