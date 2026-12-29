@@ -6,6 +6,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use laks_appstate::AppState;
+use laks_db::Database;
 use laks_settings::database::{
     DatabaseConfig, DatabaseEnvOverrides, PostgresConfig, PostgresSslMode, SqliteConfig,
 };
@@ -488,31 +489,16 @@ async fn test_database_connection(
         )
     })?;
 
-    let response = match tokio::time::timeout(TEST_CONNECTION_TIMEOUT, candidate.connect()).await {
-        Ok(Ok(pool)) => {
-            let probe = match &pool {
-                laks_settings::database::DbPool::Sqlite(raw) => {
-                    sqlx::query("SELECT 1").execute(raw).await.err()
-                }
-                laks_settings::database::DbPool::Postgres(raw) => {
-                    sqlx::query("SELECT 1").execute(raw).await.err()
-                }
-            };
-            match &pool {
-                laks_settings::database::DbPool::Sqlite(raw) => raw.close().await,
-                laks_settings::database::DbPool::Postgres(raw) => raw.close().await,
-            }
-            match probe {
-                None => TestConnectionResponse {
-                    success: true,
-                    message: "Connected successfully.".to_owned(),
-                },
-                Some(error) => TestConnectionResponse {
-                    success: false,
-                    message: format!("Connected, but the test query failed: {error}"),
-                },
-            }
-        }
+    let response = match tokio::time::timeout(
+        TEST_CONNECTION_TIMEOUT,
+        Database::test_connection(&candidate),
+    )
+    .await
+    {
+        Ok(Ok(())) => TestConnectionResponse {
+            success: true,
+            message: "Connected successfully.".to_owned(),
+        },
         Ok(Err(error)) => TestConnectionResponse {
             success: false,
             message: format!("Could not connect: {error}"),

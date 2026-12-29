@@ -1,14 +1,13 @@
 use std::{sync::Arc, time::Duration as StdDuration};
 
 use chrono::{Duration, Utc};
-use laks_settings::database::DbPool;
 use tokio::sync::watch;
 use tracing::{error, info};
 use uuid::Uuid;
 
 use crate::{
     EmailError, EmailSender,
-    outbox::{PayloadCipher, claim, mark_retry, mark_sent},
+    outbox::{EmailOutboxStore, PayloadCipher},
 };
 
 #[derive(Debug, Clone)]
@@ -47,7 +46,7 @@ impl RetryPolicy {
 }
 
 pub struct EmailWorker {
-    pool: DbPool,
+    store: Arc<dyn EmailOutboxStore>,
     sender: Arc<dyn EmailSender>,
     cipher: PayloadCipher,
     retry: RetryPolicy,
@@ -57,9 +56,13 @@ pub struct EmailWorker {
 
 impl EmailWorker {
     #[must_use]
-    pub fn new(pool: DbPool, sender: Arc<dyn EmailSender>, cipher: PayloadCipher) -> Self {
+    pub fn new(
+        store: Arc<dyn EmailOutboxStore>,
+        sender: Arc<dyn EmailSender>,
+        cipher: PayloadCipher,
+    ) -> Self {
         Self {
-            pool,
+            store,
             sender,
             cipher,
             retry: RetryPolicy::default(),
@@ -73,7 +76,7 @@ impl EmailWorker {
             if *shutdown.borrow() {
                 break;
             }
-            match claim(&self.pool, self.lease).await {
+            match self.store.claim_email(self.lease).await {
                 Ok(Some(entry)) => {
                     self.process(entry.id, entry.payload, entry.attempt_count)
                         .await;
@@ -106,7 +109,7 @@ impl EmailWorker {
         };
         match self.sender.send(message).await {
             Ok(()) => {
-                if let Err(error) = mark_sent(&self.pool, id).await {
+                if let Err(error) = self.store.mark_email_sent(id).await {
                     error!(%error, "Failed to mark email outbox entry sent");
                 }
             }
@@ -127,8 +130,10 @@ impl EmailWorker {
         } else {
             "temporary provider failure".to_owned()
         };
-        if let Err(database_error) =
-            mark_retry(&self.pool, id, next_attempt_at, &safe_error, dead_letter).await
+        if let Err(database_error) = self
+            .store
+            .mark_email_retry(id, next_attempt_at, &safe_error, dead_letter)
+            .await
         {
             error!(%database_error, "Failed to update email outbox retry");
         }

@@ -1,7 +1,6 @@
 use std::{borrow::Cow, fmt::Display, hash::Hash, str::FromStr};
 
 use serde::{Deserialize, Serialize};
-use sqlx::{Database, Decode, Encode, Type, encode::IsNull, error::BoxDynError};
 use thiserror::Error;
 
 const AT: char = '@';
@@ -121,48 +120,6 @@ impl FromStr for EmailAddress {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         parse_address(s, Default::default())
-    }
-}
-
-impl<DB: Database> Type<DB> for EmailAddress
-where
-    String: Type<DB>,
-{
-    fn type_info() -> DB::TypeInfo {
-        <String as Type<DB>>::type_info()
-    }
-
-    fn compatible(ty: &DB::TypeInfo) -> bool {
-        <String as Type<DB>>::compatible(ty)
-    }
-}
-
-impl<'a, DB: Database> Encode<'a, DB> for EmailAddress
-where
-    String: Encode<'a, DB>,
-{
-    fn encode_by_ref(
-        &self,
-        buf: &mut <DB as Database>::ArgumentBuffer,
-    ) -> Result<IsNull, BoxDynError> {
-        <String as Encode<'a, DB>>::encode_by_ref(&self.0, buf)
-    }
-
-    fn produces(&self) -> Option<DB::TypeInfo> {
-        <String as Encode<'a, DB>>::produces(&self.0)
-    }
-
-    fn size_hint(&self) -> usize {
-        <String as Encode<'a, DB>>::size_hint(&self.0)
-    }
-}
-
-impl<'a, DB: Database> Decode<'a, DB> for EmailAddress
-where
-    String: Decode<'a, DB>,
-{
-    fn decode(value: <DB as Database>::ValueRef<'a>) -> Result<Self, BoxDynError> {
-        Ok(Self::from_str(&<String as Decode<'a, DB>>::decode(value)?)?)
     }
 }
 

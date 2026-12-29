@@ -26,9 +26,8 @@ pub enum UserNameError {
     ContainsControlChar,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, sqlx::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(transparent)]
-#[sqlx(transparent)]
 pub struct UserName(BoundedString<MIN_NAME_LEN, MAX_NAME_LEN>);
 
 impl UserName {

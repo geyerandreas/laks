@@ -15,7 +15,10 @@ use std::{
 };
 
 use laks_appstate::AppState;
-use laks_db::users::{User, UserCreate, create};
+use laks_db::{
+    Database, DatabaseProvider, UserStore,
+    users::{User, UserCreate},
+};
 use laks_email::{
     EmailProvider, EmailSender, outbox::PayloadCipher, provider::ResendEmailProvider,
     provider::SmtpEmailProvider, renderer::SimpleTemplateRenderer, sender::EmailSenderService,
@@ -23,7 +26,6 @@ use laks_email::{
 };
 use laks_settings::{
     cli::ResolvedSettings,
-    database::DbPool,
     log::{Log, LogFormat},
     mail::{Mail, MailProvider, MailTls},
     settings::Toggle,
@@ -100,18 +102,13 @@ async fn run_server_inner(
         .unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
     let persisted_database_config = settings.settings.database.clone();
 
-    let db_pool = match database_config.connect().await {
-        Ok(pool) => pool,
+    let database = match Database::connect(&database_config).await {
+        Ok(database) => Arc::new(database),
         Err(error) => {
-            tracing::error!(%error, "Failed to connect to the database");
+            tracing::error!(%error, "Failed to connect to or migrate the database");
             return false;
         }
     };
-
-    if let Err(error) = laks_db::migrate(&db_pool).await {
-        tracing::error!(%error, "Failed to apply database migrations");
-        return false;
-    }
 
     let email_outbox_cipher = PayloadCipher::from_env()
         .or_else(|| email_provider.is_none().then(PayloadCipher::generate));
@@ -122,9 +119,11 @@ async fn run_server_inner(
         );
     }
 
-    match laks_db::users::no_user_exists(&db_pool).await {
+    match database.no_user_exists().await {
         Ok(true) => {
-            if let Err(error) = add_initial_admin_account(&db_pool, settings.settings.setup).await {
+            if let Err(error) =
+                add_initial_admin_account(database.as_ref(), settings.settings.setup).await
+            {
                 tracing::error!(%error, "Failed to create the initial administrator account");
                 return false;
             }
@@ -147,7 +146,7 @@ async fn run_server_inner(
     });
 
     let state = Arc::new(AppState {
-        pool: db_pool.clone(),
+        database: database.clone(),
         storage,
         oauth2,
         email_verification,
@@ -161,7 +160,7 @@ async fn run_server_inner(
         let renderer = std::sync::Arc::new(SimpleTemplateRenderer);
         let sender: std::sync::Arc<dyn EmailSender> =
             std::sync::Arc::new(EmailSenderService::new(renderer, provider));
-        let worker = EmailWorker::new(db_pool.clone(), sender, cipher);
+        let worker = EmailWorker::new(database, sender, cipher);
         tokio::spawn(async move {
             worker.run(email_shutdown_rx).await;
         });
@@ -282,6 +281,9 @@ fn init_email_provider(settings: Mail) -> Arc<dyn EmailProvider> {
     }
 }
 
-pub async fn add_initial_admin_account(pool: &DbPool, user: Setup) -> laks_db::error::Result<User> {
-    create(pool, &UserCreate::from(user)).await
+pub async fn add_initial_admin_account(
+    database: &dyn DatabaseProvider,
+    user: Setup,
+) -> laks_db::error::Result<User> {
+    database.create_user(&UserCreate::from(user)).await
 }

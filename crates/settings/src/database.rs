@@ -1,10 +1,5 @@
 use crate::settings::BASE_DIRECTORY;
 use serde::{Deserialize, Serialize};
-use sqlx::{
-    PgPool, SqlitePool,
-    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
-    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
-};
 use std::{
     env::VarError,
     num::ParseIntError,
@@ -431,6 +426,21 @@ pub enum PostgresSslMode {
     VerifyFull,
 }
 
+impl PostgresSslMode {
+    /// The value used by the `sslmode` connection URL parameter.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Disable => "disable",
+            Self::Allow => "allow",
+            Self::Prefer => "prefer",
+            Self::Require => "require",
+            Self::VerifyCa => "verify-ca",
+            Self::VerifyFull => "verify-full",
+        }
+    }
+}
+
 impl std::str::FromStr for PostgresSslMode {
     type Err = ();
 
@@ -443,63 +453,6 @@ impl std::str::FromStr for PostgresSslMode {
             "verify-ca" => Ok(Self::VerifyCa),
             "verify-full" => Ok(Self::VerifyFull),
             _ => Err(()),
-        }
-    }
-}
-
-impl From<PostgresSslMode> for PgSslMode {
-    fn from(value: PostgresSslMode) -> Self {
-        match value {
-            PostgresSslMode::Disable => Self::Disable,
-            PostgresSslMode::Allow => Self::Allow,
-            PostgresSslMode::Prefer => Self::Prefer,
-            PostgresSslMode::Require => Self::Require,
-            PostgresSslMode::VerifyCa => Self::VerifyCa,
-            PostgresSslMode::VerifyFull => Self::VerifyFull,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum DbPool {
-    Sqlite(SqlitePool),
-    Postgres(PgPool),
-}
-
-impl DatabaseConfig {
-    pub async fn connect(&self) -> Result<DbPool, sqlx::Error> {
-        match self {
-            DatabaseConfig::Sqlite(cfg) => {
-                let options = SqliteConnectOptions::new()
-                    .filename(&cfg.path)
-                    .create_if_missing(true)
-                    .foreign_keys(true);
-
-                let pool = SqlitePoolOptions::new()
-                    .max_connections(5)
-                    .connect_with(options)
-                    .await?;
-
-                Ok(DbPool::Sqlite(pool))
-            }
-            DatabaseConfig::Postgres(cfg) => {
-                let mut options = PgConnectOptions::new()
-                    .host(&cfg.host)
-                    .port(cfg.port)
-                    .database(&cfg.database)
-                    .username(&cfg.user)
-                    .ssl_mode(cfg.sslmode.into());
-                if let Some(password) = &cfg.password {
-                    options = options.password(password);
-                }
-
-                let pool = PgPoolOptions::new()
-                    .max_connections(5)
-                    .connect_with(options)
-                    .await?;
-
-                Ok(DbPool::Postgres(pool))
-            }
         }
     }
 }

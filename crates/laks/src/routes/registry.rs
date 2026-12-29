@@ -8,7 +8,10 @@ use axum::{
 use blake2::{Blake2b, digest::consts::U32};
 use laks_appstate::AppState;
 use laks_common::{NormalizedName, Version};
-use laks_db::{error::ProjectDatabaseError, registry::Package};
+use laks_db::{
+    error::ProjectDatabaseError,
+    registry::{NewRelease, NewReleaseFile, Package},
+};
 use laks_storage::{
     file::FileStorage,
     pkginfo::{Distribution, Metadata},
@@ -298,7 +301,7 @@ async fn get_project(
     let normalized = NormalizedName::new(&project)
         .map_err(|_| RegistryError::InvalidProjectName(project.clone()))?;
 
-    let package = match laks_db::registry::get_package(&state.pool, &normalized).await {
+    let package = match state.database.get_package(&normalized).await {
         Ok(package) => package,
         Err(ProjectDatabaseError::ProjectNotFound(_)) => {
             // Fall through to PyPI's package index rather than its browser project page.
@@ -340,7 +343,7 @@ async fn get_project(
             )));
         }
     };
-    let files = laks_db::registry::get_package_files(&state.pool, package.id).await?;
+    let files = state.database.get_package_files(package.id).await?;
 
     match format {
         ResponseFormat::Html => Ok(project_html_response(&normalized, files)),
@@ -497,7 +500,9 @@ pub async fn list_projects(
 ) -> Result<impl IntoResponse, RegistryError> {
     let response = match format {
         ResponseFormat::Json => {
-            let projects = laks_db::registry::get_packages(&state.pool)
+            let projects = state
+                .database
+                .get_packages()
                 .await?
                 .into_iter()
                 .filter_map(|project| NormalizedName::new(project).ok())
@@ -506,11 +511,11 @@ pub async fn list_projects(
             SimpleJsonProjectListResponse::render(projects, &original_uri)
         }
         ResponseFormat::Html => {
-            let projects = laks_db::registry::get_packages(&state.pool).await?;
+            let projects = state.database.get_packages().await?;
             HtmlProjectListResponse::render(projects, &original_uri)
         }
         ResponseFormat::LaksJson => {
-            let projects = laks_db::registry::get_package_summaries(&state.pool).await?;
+            let projects = state.database.get_package_summaries().await?;
             LaksJsonProjectListResponse::render(projects)
         }
     };
@@ -561,8 +566,8 @@ async fn pypi_json(
 ) -> Result<Json<Value>, RegistryError> {
     let normalized = NormalizedName::new(project)
         .map_err(|_| RegistryError::InvalidProjectName(project.to_owned()))?;
-    let package = laks_db::registry::get_package(&state.pool, &normalized).await?;
-    let all_files = laks_db::registry::get_package_files(&state.pool, package.id).await?;
+    let package = state.database.get_package(&normalized).await?;
+    let all_files = state.database.get_package_files(package.id).await?;
     let files = all_files
         .into_iter()
         .filter(|file| requested_version.is_none_or(|version| file.release_version == version))
@@ -759,21 +764,24 @@ async fn yank_release(
         return Err(StatusCode::FORBIDDEN);
     }
     let normalized = NormalizedName::new(&project).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let package = laks_db::registry::get_package(&state.pool, &normalized)
+    let package = state
+        .database
+        .get_package(&normalized)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
-    let updated = laks_db::registry::set_release_yanked(
-        &state.pool,
-        package.id,
-        &version,
-        request.yanked,
-        request.reason.as_deref(),
-    )
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, %project, %version, "Failed to update release yanked state");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let updated = state
+        .database
+        .set_release_yanked(
+            package.id,
+            &version,
+            request.yanked,
+            request.reason.as_deref(),
+        )
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, %project, %version, "Failed to update release yanked state");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     if updated {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -805,10 +813,14 @@ async fn delete_release(
         return Err(StatusCode::FORBIDDEN);
     }
     let normalized = NormalizedName::new(&project).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let package = laks_db::registry::get_package(&state.pool, &normalized)
+    let package = state
+        .database
+        .get_package(&normalized)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
-    let files = laks_db::registry::get_package_files(&state.pool, package.id)
+    let files = state
+        .database
+        .get_package_files(package.id)
         .await
         .map_err(|error| {
             tracing::error!(%error, %project, %version, "Failed to load release files");
@@ -830,7 +842,9 @@ async fn delete_release(
         let signature_path = format!("{}.asc", file.storage_path);
         delete_storage_file(&state.storage, &signature_path).await?;
     }
-    let deleted = laks_db::registry::delete_release(&state.pool, package.id, &version)
+    let deleted = state
+        .database
+        .delete_release(package.id, &version)
         .await
         .map_err(|error| {
             tracing::error!(%error, %project, %version, "Failed to delete release");
@@ -1197,7 +1211,7 @@ async fn persist_upload(
     let normalized_name = upload.normalized_name.as_str();
     let filename = &upload.filename;
     let storage_path = format!("{normalized_name}/{filename}");
-    let package = match laks_db::registry::add_package(&state.pool, &upload.metadata.name).await {
+    let package = match state.database.add_package(&upload.metadata.name).await {
         Ok(package) => package,
         Err(error) => {
             cleanup_upload_files(&state.storage, upload).await;
@@ -1208,24 +1222,24 @@ async fn persist_upload(
             ));
         }
     };
-    let release = match laks_db::registry::add_release(
-        &state.pool,
-        package.id,
-        &upload.metadata.version,
-        upload.metadata.summary.as_deref(),
-        upload.metadata.description.as_deref(),
-        upload
-            .metadata
-            .description_content_type
-            .as_ref()
-            .map(|d| d.as_str())
-            .as_deref(),
-        upload.metadata.author.as_deref(),
-        upload.metadata.author_email.as_deref(),
-        upload.metadata.license.as_deref(),
-        upload.metadata.requires_python.as_deref(),
-    )
-    .await
+    let content_type = upload
+        .metadata
+        .description_content_type
+        .as_ref()
+        .map(|d| d.as_str());
+    let release = match state
+        .database
+        .add_release(NewRelease {
+            summary: upload.metadata.summary.as_deref(),
+            description_text: upload.metadata.description.as_deref(),
+            description_content_type: content_type.as_deref(),
+            author: upload.metadata.author.as_deref(),
+            author_email: upload.metadata.author_email.as_deref(),
+            license: upload.metadata.license.as_deref(),
+            requires_python: upload.metadata.requires_python.as_deref(),
+            ..NewRelease::new(package.id, &upload.metadata.version)
+        })
+        .await
     {
         Ok(release) => release,
         Err(error) => {
@@ -1237,22 +1251,23 @@ async fn persist_upload(
             ));
         }
     };
-    let file = laks_db::registry::add_release_file(
-        &state.pool,
-        release.id,
-        &upload.filename,
-        &upload.package_type,
-        &upload.python_version,
-        None,
-        None,
-        upload.size_bytes,
-        &upload.sha256_digest,
-        Some(&upload.md5_digest),
-        &storage_path,
-        true,
-        Some(&upload.metadata_sha256),
-    )
-    .await;
+    let file = state
+        .database
+        .add_release_file(NewReleaseFile {
+            release_id: release.id,
+            filename: &upload.filename,
+            package_type: &upload.package_type,
+            python_version: &upload.python_version,
+            abi_tag: None,
+            platform_tag: None,
+            size_bytes: upload.size_bytes,
+            sha256_digest: &upload.sha256_digest,
+            md5_digest: Some(&upload.md5_digest),
+            storage_path: &storage_path,
+            has_metadata: true,
+            metadata_sha256: Some(&upload.metadata_sha256),
+        })
+        .await;
     if let Err(error) = file {
         cleanup_upload_files(&state.storage, upload).await;
         tracing::error!(%error, package = %upload.metadata.name, file = %upload.filename, "failed to add package file");

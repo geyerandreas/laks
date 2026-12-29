@@ -1,6 +1,11 @@
 use laks::run_server;
+#[cfg(debug_assertions)]
+use laks_db::{
+    Database, RegistryStore,
+    registry::{NewRelease, NewReleaseFile},
+};
+use laks_settings::cli::ResolvedSettings;
 use laks_settings::cli::{CliResult, parse_cli};
-use laks_settings::{cli::ResolvedSettings, database::DbPool};
 
 pub mod packages;
 
@@ -23,17 +28,12 @@ async fn main() {
 
 #[cfg(debug_assertions)]
 async fn seed_database(resolved: ResolvedSettings, count: usize) {
-    let pool = resolved
-        .settings
-        .database
-        .connect()
+    let database = Database::connect(&resolved.settings.database)
         .await
-        .expect("successful database connect");
-
-    laks_db::migrate(&pool).await.unwrap_or_else(|error| {
-        eprintln!("Error running database migrations: {error}");
-        std::process::exit(1);
-    });
+        .unwrap_or_else(|error| {
+            eprintln!("Error connecting to or migrating the database: {error}");
+            std::process::exit(1);
+        });
 
     let wheels = laks_settings::seed::generate_fake_wheels(
         &resolved.settings.registry.data_directory,
@@ -52,33 +52,33 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
     };
     let content_type = content_type.as_str();
     for wheel in wheels {
-        let package = laks_db::registry::add_package(&pool, &wheel.name)
+        let package = database
+            .add_package(&wheel.name)
             .await
             .unwrap_or_else(|error| {
                 eprintln!("Error seeding package {}: {error}", wheel.name);
                 std::process::exit(1);
             });
 
-        let release = laks_db::registry::add_release(
-            &pool,
-            package.id,
-            &wheel.version,
-            Some(&wheel.summary),
-            Some(&wheel.description),
-            Some(content_type.as_ref()),
-            Some(&wheel.author),
-            Some(&wheel.author_email),
-            Some(&wheel.license),
-            Some(&wheel.requires_python),
-        )
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!(
-                "Error seeding release {} {}: {error}",
-                wheel.name, wheel.version
-            );
-            std::process::exit(1);
-        });
+        let release = database
+            .add_release(NewRelease {
+                summary: Some(&wheel.summary),
+                description_text: Some(&wheel.description),
+                description_content_type: Some(content_type.as_ref()),
+                author: Some(&wheel.author),
+                author_email: Some(&wheel.author_email),
+                license: Some(&wheel.license),
+                requires_python: Some(&wheel.requires_python),
+                ..NewRelease::new(package.id, &wheel.version)
+            })
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!(
+                    "Error seeding release {} {}: {error}",
+                    wheel.name, wheel.version
+                );
+                std::process::exit(1);
+            });
 
         let wheel_size = i64::try_from(
             std::fs::metadata(&wheel.path)
@@ -90,27 +90,28 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
         )
         .unwrap_or(i64::MAX);
 
-        let wheel_file = laks_db::registry::add_release_file(
-            &pool,
-            release.id,
-            &wheel.filename,
-            "bdist_wheel",
-            "py3",
-            Some("none"),
-            Some("any"),
-            wheel_size,
-            &wheel.sha256_hash,
-            None,
-            &wheel.file_path,
-            false,
-            None,
-        )
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!("Error seeding package file {}: {error}", wheel.filename);
-            std::process::exit(1);
-        });
-        seed_file_downloads(&pool, wheel_file.id, wheel.download_count)
+        let wheel_file = database
+            .add_release_file(NewReleaseFile {
+                release_id: release.id,
+                filename: &wheel.filename,
+                package_type: "bdist_wheel",
+                python_version: "py3",
+                abi_tag: Some("none"),
+                platform_tag: Some("any"),
+                size_bytes: wheel_size,
+                sha256_digest: &wheel.sha256_hash,
+                md5_digest: None,
+                storage_path: &wheel.file_path,
+                has_metadata: false,
+                metadata_sha256: None,
+            })
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!("Error seeding package file {}: {error}", wheel.filename);
+                std::process::exit(1);
+            });
+        database
+            .add_file_downloads(wheel_file.id, wheel.download_count)
             .await
             .unwrap_or_else(|error| {
                 eprintln!("Error seeding downloads for {}: {error}", wheel.filename);
@@ -130,30 +131,31 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
                 .len(),
         )
         .unwrap_or(i64::MAX);
-        let source_file = laks_db::registry::add_release_file(
-            &pool,
-            release.id,
-            &source_dist.filename,
-            "sdist",
-            "source",
-            None,
-            None,
-            source_size,
-            &source_dist.sha256_hash,
-            None,
-            &source_dist.file_path,
-            false,
-            None,
-        )
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!(
-                "Error seeding package file {}: {error}",
-                source_dist.filename
-            );
-            std::process::exit(1);
-        });
-        seed_file_downloads(&pool, source_file.id, source_dist.download_count)
+        let source_file = database
+            .add_release_file(NewReleaseFile {
+                release_id: release.id,
+                filename: &source_dist.filename,
+                package_type: "sdist",
+                python_version: "source",
+                abi_tag: None,
+                platform_tag: None,
+                size_bytes: source_size,
+                sha256_digest: &source_dist.sha256_hash,
+                md5_digest: None,
+                storage_path: &source_dist.file_path,
+                has_metadata: false,
+                metadata_sha256: None,
+            })
+            .await
+            .unwrap_or_else(|error| {
+                eprintln!(
+                    "Error seeding package file {}: {error}",
+                    source_dist.filename
+                );
+                std::process::exit(1);
+            });
+        database
+            .add_file_downloads(source_file.id, source_dist.download_count)
             .await
             .unwrap_or_else(|error| {
                 eprintln!(
@@ -168,34 +170,4 @@ async fn seed_database(resolved: ResolvedSettings, count: usize) {
         "Generated {} fake project(s) in {}",
         count, resolved.settings.registry.data_directory
     );
-}
-
-#[cfg(debug_assertions)]
-async fn seed_file_downloads(
-    pool: &DbPool,
-    file_id: i32,
-    download_count: i64,
-) -> Result<(), sqlx::Error> {
-    match pool {
-        DbPool::Sqlite(pool) => sqlx::query(
-            "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
-         VALUES ($1, DATE('now'), $2)
-         ON CONFLICT(file_id, download_date) DO NOTHING",
-        )
-        .bind(file_id)
-        .bind(download_count)
-        .execute(pool)
-        .await
-        .map(|_| ()),
-        DbPool::Postgres(pool) => sqlx::query(
-            "INSERT INTO daily_file_downloads (file_id, download_date, download_count)
-         VALUES ($1, CURRENT_DATE, $2)
-         ON CONFLICT(file_id, download_date) DO NOTHING",
-        )
-        .bind(file_id)
-        .bind(download_count)
-        .execute(pool)
-        .await
-        .map(|_| ()),
-    }
 }

@@ -1,7 +1,8 @@
 use axum::extract::FromRef;
 
+use laks_db::DatabaseProvider;
 use laks_email::outbox::PayloadCipher;
-use laks_settings::database::{DatabaseConfig, DatabaseEnvOverrides, DbPool};
+use laks_settings::database::{DatabaseConfig, DatabaseEnvOverrides};
 use laks_settings::mail::EmailVerificationSettings;
 use laks_settings::oauth2::OAuth2;
 use laks_storage::file::FileStorage;
@@ -15,7 +16,7 @@ pub use limiter::VerificationRateLimiter;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub pool: DbPool,
+    pub database: Arc<dyn DatabaseProvider>,
     pub storage: FileStorage,
     pub oauth2: OAuth2,
     pub email_verification: EmailVerificationSettings,
@@ -32,7 +33,7 @@ pub struct AppState {
 pub struct DatabaseSettingsState {
     /// Path of the TOML config file settings changes are read from/persisted to.
     pub config_path: PathBuf,
-    /// The database config actually used to open `AppState::pool` — the
+    /// The database config actually used to open `AppState::database` — the
     /// `ENV > TOML > defaults`-resolved value the server connected with at
     /// startup. Environment variables do not change for the life of the
     /// process, so this never changes without a restart.
@@ -69,9 +70,9 @@ mod tests {
     }
 }
 
-impl FromRef<AppState> for DbPool {
+impl FromRef<AppState> for Arc<dyn DatabaseProvider> {
     fn from_ref(input: &AppState) -> Self {
-        input.pool.clone()
+        input.database.clone()
     }
 }
 

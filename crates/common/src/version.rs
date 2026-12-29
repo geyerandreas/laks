@@ -1,7 +1,6 @@
 #![allow(clippy::disallowed_types)]
 
 use serde::{Deserialize, Serialize};
-use sqlx::{Database, Decode, Encode, Type, encode::IsNull, error::BoxDynError};
 use std::{fmt, str::FromStr};
 use thiserror::Error;
 use utoipa::{
@@ -173,37 +172,6 @@ macro_rules! impl_version_traits {
         }
 
         impl ToSchema for $name {}
-
-        impl<DB: Database> Type<DB> for $name
-        where
-            String: Type<DB>,
-        {
-            fn type_info() -> DB::TypeInfo {
-                <String as Type<DB>>::type_info()
-            }
-
-            fn compatible(ty: &DB::TypeInfo) -> bool {
-                <String as Type<DB>>::compatible(ty)
-            }
-        }
-
-        impl<'q, DB: Database> Encode<'q, DB> for $name
-        where
-            String: Encode<'q, DB>,
-        {
-            fn encode_by_ref(&self, buf: &mut DB::ArgumentBuffer) -> Result<IsNull, BoxDynError> {
-                <String as Encode<'q, DB>>::encode(self.to_string(), buf)
-            }
-        }
-
-        impl<'r, DB: Database> Decode<'r, DB> for $name
-        where
-            String: Decode<'r, DB>,
-        {
-            fn decode(value: DB::ValueRef<'r>) -> Result<Self, BoxDynError> {
-                Ok(Self::new(<String as Decode<'r, DB>>::decode(value)?)?)
-            }
-        }
     };
 }
 

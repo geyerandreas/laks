@@ -86,7 +86,9 @@ impl From<UserUpdate> for laks_db::users::UserUpdate {
 async fn list_users(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<UserPublic>>, StatusCode> {
-    let users = laks_db::users::get_all(&state.pool)
+    let users = state
+        .database
+        .get_all_users()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
@@ -110,7 +112,9 @@ async fn add(
 ) -> Result<(StatusCode, Json<UserPublic>), StatusCode> {
     let user = laks_db::users::UserCreate::from(payload);
 
-    let x = laks_db::users::create(&state.pool, &user)
+    let x = state
+        .database
+        .create_user(&user)
         .await
         // .map(|user| (StatusCode::CREATED, Json(user)))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -136,12 +140,10 @@ pub async fn delete(
     State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
-    let deleted = laks_db::users::delete(&state.pool, &id)
-        .await
-        .map_err(|error| {
-            tracing::error!(%error, "Failed to delete user");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let deleted = state.database.delete_user(&id).await.map_err(|error| {
+        tracing::error!(%error, "Failed to delete user");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     if deleted {
         Ok(StatusCode::NO_CONTENT)
@@ -167,7 +169,9 @@ async fn get(
     State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::get(&state.pool, &id)
+    let user = state
+        .database
+        .get_user(&id)
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
 
@@ -192,7 +196,9 @@ async fn update(
     Path(id): Path<Uuid>,
     Json(payload): Json<UserUpdate>,
 ) -> Result<Json<UserPublic>, StatusCode> {
-    let user = laks_db::users::update(&state.pool, &id, &payload.into())
+    let user = state
+        .database
+        .update_user(&id, &payload.into())
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 

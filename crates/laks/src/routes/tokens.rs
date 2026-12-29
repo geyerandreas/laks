@@ -53,8 +53,8 @@ impl From<ApiToken> for TokenResponse {
             id: token.id,
             name: token.name,
             token_prefix: token.token_prefix,
-            scopes: token.scopes.0,
-            allowed_packages: token.allowed_packages.map(|packages| packages.0),
+            scopes: token.scopes,
+            allowed_packages: token.allowed_packages,
             expires_at: token.expires_at,
             last_used_at: token.last_used_at,
             created_at: token.created_at,
@@ -84,7 +84,9 @@ async fn list_tokens(
     AuthUser { user_id, .. }: AuthUser,
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<TokenResponse>>, StatusCode> {
-    laks_db::tokens::list_by_user(&state.pool, &user_id)
+    state
+        .database
+        .list_tokens_by_user(&user_id)
         .await
         .map(|tokens| Json(tokens.into_iter().map(TokenResponse::from).collect()))
         .map_err(|error| {
@@ -156,9 +158,9 @@ async fn create_token(
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
         .to_owned();
 
-    let record = laks_db::tokens::create(
-        &state.pool,
-        laks_db::tokens::CreateToken {
+    let record = state
+        .database
+        .create_token(laks_db::tokens::CreateToken {
             user_id: &user_id,
             name,
             token_prefix: &token_prefix,
@@ -166,13 +168,12 @@ async fn create_token(
             scopes: request.scopes,
             allowed_packages,
             expires_at,
-        },
-    )
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "Failed to create API token");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+        })
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to create API token");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     Ok((
         StatusCode::CREATED,
@@ -201,7 +202,7 @@ async fn delete_token(
     State(state): State<Arc<AppState>>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, StatusCode> {
-    match laks_db::tokens::delete_by_user(&state.pool, &id, &user_id).await {
+    match state.database.delete_token_by_user(&id, &user_id).await {
         Ok(true) => Ok(StatusCode::NO_CONTENT),
         Ok(false) => Err(StatusCode::NOT_FOUND),
         Err(error) => {
