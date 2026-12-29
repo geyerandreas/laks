@@ -9,6 +9,7 @@ use cookie::time::SignedDuration;
 use laks_appstate::AppState;
 use laks_auth::password::verify_password;
 use laks_common::{email_address::EmailAddress, user_name::UserName};
+use laks_db::error::DatabaseError;
 use serde::{Deserialize, Serialize};
 use std::{str::FromStr, sync::Arc};
 use tower_cookies::{Cookie, Cookies};
@@ -186,18 +187,14 @@ async fn github_callback(
         exchange_github_code(&client, client_id, client_secret, &code, redirect_uri).await?;
     let (provider_account_id, email, name) = github_identity(&client, &access_token).await?;
 
-    let user = match laks_db::users::get_or_create_oauth_user(
-        &state.pool,
-        GITHUB_PROVIDER_ID,
-        &provider_account_id,
-        &email,
-        &name,
-    )
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "Failed to persist GitHub identity");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })? {
+    let user = match state
+        .database
+        .get_or_create_oauth_user(GITHUB_PROVIDER_ID, &provider_account_id, &email, &name)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to persist GitHub identity");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })? {
         laks_db::users::OAuthUser::Authenticated(user) => user,
         laks_db::users::OAuthUser::EmailInUse => {
             return Ok(Redirect::to("/login?oauth_error=email_in_use"));
@@ -209,19 +206,14 @@ async fn github_callback(
     let user_agent = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok());
-    laks_db::users::create_session(
-        &state.pool,
-        &user.id,
-        &access_token,
-        expires_at,
-        None,
-        user_agent,
-    )
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "Failed to create GitHub authentication session");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    state
+        .database
+        .create_session(&user.id, &access_token, expires_at, None, user_agent)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to create GitHub authentication session");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     cookies.add(auth_cookie(&access_token, AUTH_COOKIE_MAX_AGE));
     Ok(Redirect::to("/"))
@@ -397,17 +389,21 @@ async fn send_verification_email(
     };
     let expires_at = Utc::now() + Duration::minutes(expires_minutes);
     if let Some(cipher) = &state.email_outbox_cipher {
-        laks_db::email_verification::issue_and_enqueue(
-            &state.pool,
-            user.id,
-            &user.email,
-            expires_at,
-            &state.email_verification.frontend_base_url,
-            cipher,
-        )
-        .await?;
+        state
+            .database
+            .issue_and_enqueue_verification(
+                user.id,
+                &user.email,
+                expires_at,
+                &state.email_verification.frontend_base_url,
+                cipher,
+            )
+            .await?;
     } else {
-        laks_db::email_verification::issue(&state.pool, user.id, &user.email, expires_at).await?;
+        state
+            .database
+            .issue_verification_token(user.id, &user.email, expires_at)
+            .await?;
     }
     Ok(())
 }
@@ -465,7 +461,9 @@ pub async fn login(
     headers: HeaderMap,
     Json(payload): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, StatusCode> {
-    let user = laks_db::users::get_auth_credentials_by_email(&state.pool, &payload.email)
+    let user = state
+        .database
+        .get_auth_credentials_by_email(&payload.email)
         .await
         .map_err(|error| {
             tracing::error!(%error, "Failed to fetch login credentials");
@@ -481,19 +479,14 @@ pub async fn login(
     let user_agent = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok());
-    laks_db::users::create_session(
-        &state.pool,
-        &user.user_id,
-        &access_token,
-        expires_at,
-        None,
-        user_agent,
-    )
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "Failed to create authentication session");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    state
+        .database
+        .create_session(&user.user_id, &access_token, expires_at, None, user_agent)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "Failed to create authentication session");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
 
     cookies.add(auth_cookie(&access_token, AUTH_COOKIE_MAX_AGE));
 
@@ -519,7 +512,9 @@ pub async fn logout(
     State(state): State<Arc<AppState>>,
     cookies: Cookies,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let deleted = laks_db::users::delete_session(&state.pool, &session.id)
+    let deleted = state
+        .database
+        .delete_session(&session.id)
         .await
         .map_err(|error| {
             tracing::error!(%error, "Failed to delete authentication session");
@@ -573,11 +568,13 @@ async fn update_me(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<UserProfileUpdate>,
 ) -> Result<Json<IdentityResponse>, StatusCode> {
-    let user = laks_db::users::update(&state.pool, &user_id, &payload.into())
+    let user = state
+        .database
+        .update_user(&user_id, &payload.into())
         .await
         .map_err(|error| match error {
-            sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
-            sqlx::Error::Database(error) if error.is_unique_violation() => StatusCode::CONFLICT,
+            DatabaseError::NotFound => StatusCode::UNAUTHORIZED,
+            DatabaseError::UniqueViolation(_) => StatusCode::CONFLICT,
             error => {
                 tracing::error!(%error, "Failed to update current identity");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -603,7 +600,7 @@ async fn verify_email(
     State(state): State<Arc<AppState>>,
     Json(request): Json<TokenRequest>,
 ) -> impl IntoResponse {
-    match laks_db::email_verification::verify(&state.pool, &request.token).await {
+    match state.database.verify_email_token(&request.token).await {
         Ok(true) => (
             StatusCode::OK,
             Json(GenericMessage {
@@ -649,7 +646,7 @@ async fn resend_verification(
     Json(request): Json<EmailRequest>,
 ) -> (StatusCode, Json<GenericMessage>) {
     if state.resend_limiter.allow(&request.email) {
-        if let Ok(Some(user)) = laks_db::users::get_by_email(&state.pool, &request.email).await {
+        if let Ok(Some(user)) = state.database.get_user_by_email(&request.email).await {
             if !user.email_verified {
                 if let Err(error) = send_verification_email(&state, &user).await {
                     tracing::error!(%error, "Failed to create resend verification email");
@@ -736,27 +733,22 @@ async fn register(
     let name = UserName::new(payload.name).map_err(|_| StatusCode::BAD_REQUEST)?;
     let email = EmailAddress::from_str(&payload.email).map_err(|_| StatusCode::BAD_REQUEST)?;
 
-    let user = laks_db::users::create(
-        &state.pool,
-        &laks_db::users::UserCreate {
+    let user = state
+        .database
+        .create_user(&laks_db::users::UserCreate {
             is_admin: false,
             name,
             email,
             password: payload.password,
-        },
-    )
-    .await
-    .map_err(|error| match error {
-        laks_db::error::DatabaseError::DatabaseError(sqlx::Error::Database(error))
-            if error.is_unique_violation() =>
-        {
-            StatusCode::CONFLICT
-        }
-        error => {
-            tracing::error!(%error, "Failed to register user");
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    })?;
+        })
+        .await
+        .map_err(|error| match error {
+            DatabaseError::UniqueViolation(_) => StatusCode::CONFLICT,
+            error => {
+                tracing::error!(%error, "Failed to register user");
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+        })?;
 
     if let Err(error) = send_verification_email(&state, &user).await {
         tracing::error!(%error, "Failed to create registration verification email");
@@ -787,7 +779,7 @@ async fn change_password(
     Json(payload): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, StatusCode> {
     match crate::identity_service::change_password(
-        &state.pool,
+        state.database.as_ref(),
         &user_id,
         &payload.current_password,
         &payload.new_password,

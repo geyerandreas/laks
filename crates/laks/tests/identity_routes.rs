@@ -4,8 +4,8 @@ use std::{
     time::Duration,
 };
 
+use laks_db::{EmailVerificationStore, UserStore};
 use laks_settings::{DatabaseConfig, database::SqliteConfig, settings::Settings};
-use sha2::{Digest, Sha256};
 
 struct HttpResponse {
     status: u16,
@@ -183,29 +183,31 @@ async fn identity_routes_support_authentication_and_password_change() {
     );
     assert!(authenticated_me.body.contains("\"email_verified\":false"));
 
-    let pool = sqlx::SqlitePool::connect(&format!(
+    let database = laks_db::Database::connect_url(&format!(
         "sqlite://{}",
         temp_dir.path().join("laks.sqlite").display()
     ))
     .await
     .expect("connect to test database");
-    let token = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    sqlx::query(
-        "INSERT INTO email_verification_tokens (id, user_id, email, token_hash, expires_at)
-         SELECT ?, id, email, ?, ? FROM users WHERE email = ?",
-    )
-    .bind(uuid::Uuid::now_v7())
-    .bind(hex::encode(Sha256::digest(token.as_bytes())))
-    .bind(chrono::Utc::now() + chrono::Duration::hours(1))
-    .bind("identity@example.com")
-    .execute(&pool)
-    .await
-    .expect("create verification token");
+    let email = "identity@example.com".parse().expect("email address");
+    let user = database
+        .get_user_by_email(&email)
+        .await
+        .expect("fetch registered user")
+        .expect("registered user");
+    let (token, _) = database
+        .issue_verification_token(
+            user.id,
+            &email,
+            chrono::Utc::now() + chrono::Duration::hours(1),
+        )
+        .await
+        .expect("create verification token");
     let verification = request(
         address.clone(),
         "POST",
         "/api/v1/identity/verify-email",
-        r#"{"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#,
+        format!(r#"{{"token":"{token}"}}"#).leak(),
         None,
     )
     .await;

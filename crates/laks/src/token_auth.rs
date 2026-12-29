@@ -7,7 +7,7 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use laks_appstate::AppState;
-use laks_settings::database::DbPool;
+use laks_db::DatabaseProvider;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -47,8 +47,9 @@ impl FromRequestParts<Arc<AppState>> for PyPiTokenAuth {
             .ok_or_else(unauthorized)?;
 
         let digest = hex::encode(Sha256::digest(token.as_bytes()));
-        let pool = state.pool.clone();
-        let token = laks_db::tokens::get_by_hash(&pool, &digest)
+        let token = state
+            .database
+            .get_token_by_hash(&digest)
             .await
             .map_err(|error| {
                 tracing::error!(%error, "Failed to fetch PyPI API token");
@@ -56,28 +57,23 @@ impl FromRequestParts<Arc<AppState>> for PyPiTokenAuth {
             })?
             .ok_or_else(unauthorized)?;
 
-        if !token
-            .scopes
-            .0
-            .iter()
-            .any(|scope| scope == "packages:publish")
-        {
+        if !token.scopes.iter().any(|scope| scope == "packages:publish") {
             return Err(StatusCode::FORBIDDEN.into_response());
         }
 
         let token_id = token.id;
         let auth = Self {
-            allowed_packages: token.allowed_packages.map(|packages| packages.0),
+            allowed_packages: token.allowed_packages,
         };
-        mark_used(pool, token_id);
+        mark_used(state.database.clone(), token_id);
 
         Ok(auth)
     }
 }
 
-fn mark_used(pool: DbPool, token_id: Uuid) {
+fn mark_used(database: Arc<dyn DatabaseProvider>, token_id: Uuid) {
     tokio::spawn(async move {
-        if let Err(error) = laks_db::tokens::touch(&pool, &token_id, chrono::Utc::now()).await {
+        if let Err(error) = database.touch_token(&token_id, chrono::Utc::now()).await {
             tracing::error!(%error, %token_id, "Failed to update PyPI API token last-used time");
         }
     });

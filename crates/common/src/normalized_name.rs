@@ -35,9 +35,8 @@ const OPENAPI_PATTERN: &str = r"^([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0
 /// it as specified by [PEP 503](https://peps.python.org/pep-0503/#normalized-names):
 /// ASCII letters are lowercased, and each run of `.`, `-`, and `_` becomes a
 /// single `-`. For example, `Friendly_Bard` is stored as `friendly-bard`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-#[sqlx(transparent)]
 pub struct NormalizedName(String);
 
 impl NormalizedName {

@@ -112,9 +112,12 @@ bacon run-long -- -c laks.toml
 ### Database
 
 Laks supports SQLite (the default, zero-configuration backend) and
-PostgreSQL. Each backend has its own migrations directory
-(`crates/db/migrations/sqlite` and `crates/db/migrations/postgres`); the
-active backend's migrations run automatically at startup.
+PostgreSQL. Both share one set of SeaORM migrations
+(`crates/db/migration`), which run automatically at startup.
+
+> [!IMPORTANT]
+> Databases created by the earlier SQLx migrations cannot be upgraded. Start
+> with a fresh database.
 
 ```toml
 [database]

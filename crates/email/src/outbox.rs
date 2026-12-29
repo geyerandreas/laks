@@ -4,9 +4,7 @@ use aes_gcm::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Duration, Utc};
-use laks_settings::database::DbPool;
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{EmailError, EmailMessage};
@@ -82,7 +80,7 @@ pub enum OutboxStatus {
     DeadLetter,
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct EmailOutboxEntry {
     pub id: Uuid,
     pub payload: String,
@@ -109,202 +107,36 @@ impl EmailOutboxEntry {
     }
 }
 
-pub async fn enqueue(
-    pool: &DbPool,
+/// Persistence for the email outbox.
+#[async_trait::async_trait]
+pub trait EmailOutboxStore: Send + Sync {
+    /// Stores a pending entry unless the idempotency key already exists.
+    async fn enqueue_email(&self, payload: &str, idempotency_key: &str)
+    -> Result<Uuid, EmailError>;
+
+    /// Leases the oldest entry that is due, including entries with an expired lease.
+    async fn claim_email(&self, lease: Duration) -> Result<Option<EmailOutboxEntry>, EmailError>;
+
+    /// Marks an entry sent and erases its payload.
+    async fn mark_email_sent(&self, id: Uuid) -> Result<(), EmailError>;
+
+    async fn mark_email_retry(
+        &self,
+        id: Uuid,
+        next_attempt_at: DateTime<Utc>,
+        error: &str,
+        dead_letter: bool,
+    ) -> Result<(), EmailError>;
+}
+
+pub async fn enqueue<S: EmailOutboxStore + ?Sized>(
+    store: &S,
     message: &EmailMessage,
     cipher: &PayloadCipher,
     idempotency_key: &str,
 ) -> Result<Uuid, EmailError> {
     let payload = cipher.encrypt(message)?;
-    let id = Uuid::now_v7();
-    let now = Utc::now();
-    match pool {
-        DbPool::Sqlite(pool) => {
-            sqlx::query(
-                "INSERT INTO email_outbox
-                 (id, payload, idempotency_key, status, attempt_count,
-                  next_attempt_at, processed_at, last_error, locked_until, created_at)
-                 VALUES ($1, $2, $3, 'pending', 0, $4, NULL, NULL, NULL, $5)
-                 ON CONFLICT(idempotency_key) DO NOTHING",
-            )
-            .bind(id)
-            .bind(payload)
-            .bind(idempotency_key)
-            .bind(now)
-            .bind(now)
-            .execute(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(id)
-        }
-        DbPool::Postgres(pool) => {
-            sqlx::query(
-                "INSERT INTO email_outbox
-                 (id, payload, idempotency_key, status, attempt_count,
-                  next_attempt_at, processed_at, last_error, locked_until, created_at)
-                 VALUES ($1, $2, $3, 'pending', 0, $4, NULL, NULL, NULL, $5)
-                 ON CONFLICT(idempotency_key) DO NOTHING",
-            )
-            .bind(id)
-            .bind(payload)
-            .bind(idempotency_key)
-            .bind(now)
-            .bind(now)
-            .execute(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(id)
-        }
-    }
-}
-
-pub async fn claim(pool: &DbPool, lease: Duration) -> Result<Option<EmailOutboxEntry>, EmailError> {
-    match pool {
-        DbPool::Sqlite(pool) => {
-            let now = Utc::now();
-            let lease_until = now + lease;
-            let entry = sqlx::query_as::<_, EmailOutboxEntry>(
-                "UPDATE email_outbox
-                 SET status = 'processing',
-                     attempt_count = attempt_count + 1,
-                     locked_until = $1
-                 WHERE id = (
-                     SELECT id
-                     FROM email_outbox
-                     WHERE (status = 'pending' AND next_attempt_at <= $2)
-                        OR (status = 'processing' AND locked_until <= $2)
-                     ORDER BY created_at
-                     LIMIT 1
-                 )
-                 RETURNING id, payload, status, attempt_count, next_attempt_at,
-                           processed_at, last_error, locked_until, created_at",
-            )
-            .bind(lease_until)
-            .bind(now)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(entry)
-        }
-        DbPool::Postgres(pool) => {
-            let now = Utc::now();
-            let lease_until = now + lease;
-            let entry = sqlx::query_as::<_, EmailOutboxEntry>(
-                "UPDATE email_outbox
-                 SET status = 'processing',
-                     attempt_count = attempt_count + 1,
-                     locked_until = $1
-                 WHERE id = (
-                     SELECT id
-                     FROM email_outbox
-                     WHERE (status = 'pending' AND next_attempt_at <= $2)
-                        OR (status = 'processing' AND locked_until <= $2)
-                     ORDER BY created_at
-                     LIMIT 1
-                 )
-                 RETURNING id, payload, status, attempt_count, next_attempt_at,
-                           processed_at, last_error, locked_until, created_at",
-            )
-            .bind(lease_until)
-            .bind(now)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(entry)
-        }
-    }
-}
-
-pub async fn mark_sent(pool: &DbPool, id: Uuid) -> Result<(), EmailError> {
-    match pool {
-        DbPool::Sqlite(pool) => {
-            sqlx::query(
-                "UPDATE email_outbox
-                 SET status = 'sent', processed_at = $1, payload = '',
-                     last_error = NULL, locked_until = NULL
-                 WHERE id = $2",
-            )
-            .bind(Utc::now())
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(())
-        }
-        DbPool::Postgres(pool) => {
-            sqlx::query(
-                "UPDATE email_outbox
-                 SET status = 'sent', processed_at = $1, payload = '',
-                     last_error = NULL, locked_until = NULL
-                 WHERE id = $2",
-            )
-            .bind(Utc::now())
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(())
-        }
-    }
-}
-
-pub async fn mark_retry(
-    pool: &DbPool,
-    id: Uuid,
-    next_attempt_at: DateTime<Utc>,
-    error: &str,
-    dead_letter: bool,
-) -> Result<(), EmailError> {
-    match pool {
-        DbPool::Sqlite(pool) => {
-            let status = if dead_letter {
-                "dead_letter"
-            } else {
-                "pending"
-            };
-            sqlx::query(
-                "UPDATE email_outbox
-                 SET status = $1, next_attempt_at = $2,
-                     last_error = $3, locked_until = NULL,
-                     processed_at = CASE WHEN $4 THEN $5 ELSE NULL END
-                 WHERE id = $6",
-            )
-            .bind(status)
-            .bind(next_attempt_at)
-            .bind(error)
-            .bind(dead_letter)
-            .bind(Utc::now())
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(())
-        }
-        DbPool::Postgres(pool) => {
-            let status = if dead_letter {
-                "dead_letter"
-            } else {
-                "pending"
-            };
-            sqlx::query(
-                "UPDATE email_outbox
-                 SET status = $1, next_attempt_at = $2,
-                     last_error = $3, locked_until = NULL,
-                     processed_at = CASE WHEN $4 THEN $5 ELSE NULL END
-                 WHERE id = $6",
-            )
-            .bind(status)
-            .bind(next_attempt_at)
-            .bind(error)
-            .bind(dead_letter)
-            .bind(Utc::now())
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(|_| EmailError::Database)?;
-            Ok(())
-        }
-    }
+    store.enqueue_email(&payload, idempotency_key).await
 }
 
 #[cfg(test)]

@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use axum::{extract::FromRequestParts, http::StatusCode};
 use laks_appstate::AppState;
-use laks_db::users::{Session, User};
-use laks_settings::database::DbPool;
+use laks_db::{
+    error::DatabaseError,
+    users::{Session, User},
+};
 use tower_cookies::Cookies;
 use uuid::Uuid;
 
@@ -38,8 +40,9 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
             })
             .ok_or(StatusCode::UNAUTHORIZED)?;
 
-        let pool: &DbPool = &state.pool;
-        let session = laks_db::users::get_session_by_token(pool, &token)
+        let session = state
+            .database
+            .get_session_by_token(&token)
             .await
             .map_err(|error| {
                 tracing::error!(%error, "Failed to fetch authenticated session");
@@ -48,10 +51,12 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
             .ok_or(StatusCode::UNAUTHORIZED)?;
 
         let user =
-            laks_db::users::get(pool, &session.user_id)
+            state
+                .database
+                .get_user(&session.user_id)
                 .await
                 .map_err(|error| match error {
-                    sqlx::Error::RowNotFound => StatusCode::UNAUTHORIZED,
+                    DatabaseError::NotFound => StatusCode::UNAUTHORIZED,
                     error => {
                         tracing::error!(%error, "Failed to fetch authenticated user");
                         StatusCode::INTERNAL_SERVER_ERROR

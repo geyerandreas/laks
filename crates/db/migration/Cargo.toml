@@ -1,0 +1,14 @@
+[package]
+name = "laks-migration"
+version.workspace = true
+edition.workspace = true
+description.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+sea-orm-migration.workspace = true
+
+[lints]
+workspace = true
