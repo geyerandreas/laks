@@ -23,7 +23,7 @@ const DQUOTE: char = '"';
 const LBRACKET: char = '[';
 const RBRACKET: char = ']';
 
-#[derive(Debug, Clone, PartialEq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum Error {
     #[error(
         "The separator character between `local-part` and `domain` (character: '@') was missing."
@@ -64,7 +64,7 @@ pub struct EmailAddress(String);
 
 impl Display for EmailAddress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
+        f.write_str(&self.0)
     }
 }
 
@@ -83,16 +83,20 @@ impl PartialOrd for EmailAddress {
 
 impl Hash for EmailAddress {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        let (left, right) = split_at(&self.0).unwrap();
-        left.hash(state);
-        // Avoid allocating if right is already lowercase ASCII.
-        if right
-            .chars()
-            .all(|char| !char.is_ascii() || char.is_ascii_lowercase())
-        {
-            right.hash(state)
-        } else {
-            right.to_ascii_lowercase().hash(state);
+        match split_at(&self.0) {
+            Ok((left, right)) => {
+                left.hash(state);
+                // Avoid allocating if right is already lowercase ASCII.
+                if right
+                    .chars()
+                    .all(|char| !char.is_ascii() || char.is_ascii_lowercase())
+                {
+                    right.hash(state);
+                } else {
+                    right.to_ascii_lowercase().hash(state);
+                }
+            }
+            Err(_) => self.0.hash(state),
         }
     }
 }
@@ -119,7 +123,7 @@ impl FromStr for EmailAddress {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        parse_address(s, Default::default())
+        parse_address(s, Options::default())
     }
 }
 
@@ -137,6 +141,10 @@ impl<'de> Deserialize<'de> for EmailAddress {
 
 impl EmailAddress {
     /// Parses an email address using the provided options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the address or display text is invalid.
     pub fn parse_with_options(address: &str, options: Options) -> Result<Self, Error> {
         parse_address(address, options)
     }
@@ -166,6 +174,7 @@ impl EmailAddress {
     /// assert_eq!(true, EmailAddress::is_valid("johnstonskj@gmail.com"));
     /// ```
     ///
+    #[must_use]
     pub fn is_valid(address: &str) -> bool {
         Self::from_str(address).is_ok()
     }
@@ -184,8 +193,9 @@ impl EmailAddress {
     /// );
     /// ```
     ///
+    #[must_use]
     pub fn to_display(&self, display_name: &str) -> String {
-        format!("{} <{}>", display_name, self)
+        format!("{display_name} <{self}>")
     }
 
     /// Get a canonical version of this email address which can be compared with others.
@@ -200,31 +210,34 @@ impl EmailAddress {
     /// let email = EmailAddress::from_str("John.Doe@Example.com").unwrap();
     /// assert_eq!("John.Doe@example.com", email.with_lowercase_domain());
     /// ```
-    pub fn with_lowercase_domain<'a>(&'a self) -> Cow<'a, str> {
-        let (left, right) = split_at(&self.0).unwrap();
-        if right
-            .chars()
-            .all(|char| !char.is_ascii() || char.is_ascii_lowercase())
-        {
-            Cow::Borrowed(&self.0)
-        } else {
-            Cow::Owned(format!("{}@{}", left, right.to_ascii_lowercase()))
+    #[must_use]
+    pub fn with_lowercase_domain(&self) -> Cow<'_, str> {
+        match split_at(&self.0) {
+            Ok((left, right)) => {
+                if right
+                    .chars()
+                    .all(|char| !char.is_ascii() || char.is_ascii_lowercase())
+                {
+                    Cow::Borrowed(&self.0)
+                } else {
+                    Cow::Owned(format!("{left}@{}", right.to_ascii_lowercase()))
+                }
+            }
+            Err(_) => Cow::Borrowed(&self.0),
         }
     }
 
     ///
     /// Returns the entire email address as a string reference.
     ///
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.as_ref()
     }
 }
 
 fn split_at(address: &str) -> Result<(&str, &str), Error> {
-    match address.rsplit_once(AT) {
-        None => Err(Error::MissingSeparator),
-        Some(left_right) => Ok(left_right),
-    }
+    address.rsplit_once(AT).ok_or(Error::MissingSeparator)
 }
 
 fn split_parts(address: &str) -> Result<(&str, &str, &str), Error> {
@@ -234,22 +247,22 @@ fn split_parts(address: &str) -> Result<(&str, &str, &str), Error> {
 }
 
 fn split_display_email(text: &str) -> Result<(&str, &str), Error> {
-    match find_display_separator(text) {
-        None => Ok(("", text)),
-        Some(index) => {
-            let left = &text[..index];
-            let right = &text[index + DISPLAY_SEP.len()..];
-            let right = right.trim();
-            if !right.ends_with(DISPLAY_END) {
-                Err(Error::MissingEndBracket)
-            } else {
-                let email = &right[0..right.len() - 1];
-                let display_name = left.trim();
+    find_display_separator(text).map_or(Ok(("", text)), |index| {
+        let Some(left) = text.get(..index) else {
+            return Err(Error::MissingSeparator);
+        };
+        let right = text
+            .get(index..)
+            .and_then(|tail| tail.strip_prefix(DISPLAY_SEP))
+            .map_or_default(str::trim);
 
-                Ok((display_name, email))
-            }
+        if right.ends_with(DISPLAY_END) {
+            let email = right.strip_suffix(DISPLAY_END).unwrap_or_default();
+            Ok((left.trim(), email))
+        } else {
+            Err(Error::MissingEndBracket)
         }
-    }
+    })
 }
 
 fn find_display_separator(text: &str) -> Option<usize> {
@@ -258,7 +271,11 @@ fn find_display_separator(text: &str) -> Option<usize> {
     let mut separator = None;
 
     for (index, c) in text.char_indices() {
-        if !in_quote && text[index..].starts_with(DISPLAY_SEP) {
+        if !in_quote
+            && text
+                .get(index..)
+                .is_some_and(|tail| tail.starts_with(DISPLAY_SEP))
+        {
             separator = Some(index);
         }
 
@@ -306,7 +323,11 @@ fn parse_local_part(part: &str, options: Options) -> Result<(), Error> {
         if part.len() <= 2 {
             Err(Error::LocalPartEmpty)
         } else {
-            parse_quoted_local_part(&part[1..part.len() - 1])
+            part.strip_prefix(DQUOTE)
+                .and_then(|inner| inner.strip_suffix(DQUOTE))
+                .map_or(Err(Error::InvalidCharacter), |inner| {
+                    parse_quoted_local_part(inner)
+                })
         }
     } else {
         parse_unquoted_local_part(part)
@@ -365,7 +386,7 @@ fn is_vchar(c: char) -> bool {
     ('\x21'..='\x7E').contains(&c)
 }
 
-fn is_wsp(c: char) -> bool {
+const fn is_wsp(c: char) -> bool {
     c == SP || c == HTAB
 }
 
@@ -401,7 +422,9 @@ fn parse_domain(part: &str, options: Options) -> Result<(), Error> {
         Err(Error::DomainTooLong)
     } else if part.starts_with(LBRACKET) && part.ends_with(RBRACKET) {
         if options.allow_domain_literal {
-            parse_literal_domain(&part[1..part.len() - 1])
+            part.strip_prefix(LBRACKET)
+                .and_then(|inner| inner.strip_suffix(RBRACKET))
+                .map_or(Err(Error::InvalidCharacter), parse_literal_domain)
         } else {
             Err(Error::UnsupportedDomainLiteral)
         }
@@ -411,7 +434,7 @@ fn parse_domain(part: &str, options: Options) -> Result<(), Error> {
 }
 
 fn parse_text_domain(part: &str, options: Options) -> Result<(), Error> {
-    let mut sub_domains = 0;
+    let mut sub_domains: usize = 0;
 
     for sub_part in part.split(DOT) {
         // As per https://www.rfc-editor.org/rfc/rfc1034#section-3.5
@@ -444,7 +467,7 @@ fn parse_text_domain(part: &str, options: Options) -> Result<(), Error> {
             return Err(Error::InvalidCharacter);
         }
 
-        sub_domains += 1;
+        sub_domains = sub_domains.saturating_add(1);
     }
 
     if sub_domains < options.minimum_sub_domains {
@@ -564,7 +587,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            minimum_sub_domains: Default::default(),
+            minimum_sub_domains: 0,
             allow_domain_literal: true,
             allow_display_text: true,
             allow_long_local_parts: false,
@@ -574,24 +597,24 @@ impl Default for Options {
 
 impl Options {
     /// Set the value of `minimum_sub_domains`.
-    #[inline(always)]
+    #[must_use]
     pub const fn with_minimum_sub_domains(self, min: usize) -> Self {
         Self {
             minimum_sub_domains: min,
             ..self
         }
     }
-    #[inline(always)]
     /// Set the value of `minimum_sub_domains` to zero.
+    #[must_use]
     pub const fn with_no_minimum_sub_domains(self) -> Self {
         Self {
             minimum_sub_domains: 0,
             ..self
         }
     }
-    #[inline(always)]
     /// Set the value of `minimum_sub_domains` to two, this has the effect of requiring a
     /// domain name with a top-level domain (TLD).
+    #[must_use]
     pub const fn with_required_tld(self) -> Self {
         Self {
             minimum_sub_domains: 2,
@@ -599,7 +622,7 @@ impl Options {
         }
     }
     /// Set the value of `allow_domain_literal` to `true`.
-    #[inline(always)]
+    #[must_use]
     pub const fn with_domain_literal(self) -> Self {
         Self {
             allow_domain_literal: true,
@@ -607,7 +630,7 @@ impl Options {
         }
     }
     /// Set the value of `allow_domain_literal` to `false`.
-    #[inline(always)]
+    #[must_use]
     pub const fn without_domain_literal(self) -> Self {
         Self {
             allow_domain_literal: false,
@@ -615,7 +638,7 @@ impl Options {
         }
     }
     /// Set the value of `allow_display_text` to `true`.
-    #[inline(always)]
+    #[must_use]
     pub const fn with_display_text(self) -> Self {
         Self {
             allow_display_text: true,
@@ -623,7 +646,7 @@ impl Options {
         }
     }
     /// Set the value of `allow_display_text` to `false`.
-    #[inline(always)]
+    #[must_use]
     pub const fn without_display_text(self) -> Self {
         Self {
             allow_display_text: false,
@@ -632,7 +655,7 @@ impl Options {
     }
 
     /// Set the value of `allow_large_local_parts` to `true`.
-    #[inline(always)]
+    #[must_use]
     pub const fn with_long_local_parts(self) -> Self {
         Self {
             allow_long_local_parts: true,

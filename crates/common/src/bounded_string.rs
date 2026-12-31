@@ -1,4 +1,4 @@
-use std::{fmt, ops::Deref};
+use std::{fmt, ops::Deref, str::FromStr};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -18,6 +18,11 @@ pub enum ValidationError {
 pub struct BoundedString<const MIN: usize, const MAX: usize>(String);
 
 impl<const MIN: usize, const MAX: usize> BoundedString<MIN, MAX> {
+    /// Creates a bounded string after validating its character length.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ValidationError` if the string is shorter than `MIN` or longer than `MAX`.
     pub fn new(s: impl Into<String>) -> Result<Self, ValidationError> {
         const {
             assert!(MIN <= MAX, "MIN must be less than or equal to MAX");
@@ -32,7 +37,7 @@ impl<const MIN: usize, const MAX: usize> BoundedString<MIN, MAX> {
                 max: MAX,
                 actual: len,
             }),
-            _ => Ok(Self(s.into())),
+            _ => Ok(Self(s)),
         }
     }
 
@@ -42,6 +47,7 @@ impl<const MIN: usize, const MAX: usize> BoundedString<MIN, MAX> {
         Self(s.into())
     }
 
+    #[must_use]
     pub fn into_inner(self) -> String {
         self.0
     }
@@ -79,6 +85,14 @@ impl<'a, const MIN: usize, const MAX: usize> TryFrom<&'a str> for BoundedString<
     type Error = ValidationError;
 
     fn try_from(value: &'a str) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl<const MIN: usize, const MAX: usize> FromStr for BoundedString<MIN, MAX> {
+    type Err = ValidationError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         Self::new(value)
     }
 }

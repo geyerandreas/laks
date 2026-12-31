@@ -5,13 +5,13 @@ mod outbox;
 mod registry;
 mod tokens;
 mod users;
-
-use laks_migration::{Migrator, MigratorTrait};
+use laks_migration::Migrator;
 use laks_settings::database::DatabaseConfig;
 use sea_orm::{
     ConnectOptions, DatabaseConnection, DatabaseTransaction, DbBackend, SqliteTransactionMode,
     TransactionOptions, TransactionTrait,
 };
+use sea_orm_migration::migrator::MigratorTrait;
 
 use crate::{DatabaseProvider, error::Result};
 

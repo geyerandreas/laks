@@ -72,17 +72,17 @@ impl From<laks_db::error::ProjectDatabaseError> for RegistryError {
 impl IntoResponse for RegistryError {
     fn into_response(self) -> Response {
         let problem = match self {
-            RegistryError::InvalidProjectName(project) => ProblemDetails::new(
+            Self::InvalidProjectName(project) => ProblemDetails::new(
                 StatusCode::BAD_REQUEST,
                 "Invalid project name",
-                format!("'{}' is not a valid Python project name.", project),
+                format!("'{project}' is not a valid Python project name."),
             ),
-            RegistryError::ProjectNotFound(project) => ProblemDetails::new(
+            Self::ProjectNotFound(project) => ProblemDetails::new(
                 StatusCode::NOT_FOUND,
                 "Project not found",
-                format!("No project named '{}' exist on this index.", project),
+                format!("No project named '{project}' exist on this index."),
             ),
-            RegistryError::Internal(err) => {
+            Self::Internal(err) => {
                 // Log the internal error details server-side without leaking them to clients
                 tracing::error!(error = ?err, "Internal index error");
                 ProblemDetails::new(

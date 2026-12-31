@@ -16,7 +16,6 @@ object_store.workspace = true
 rfc2047-decoder.workspace = true
 serde.workspace = true
 tar.workspace = true
-tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 zip.workspace = true

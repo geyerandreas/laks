@@ -366,10 +366,9 @@ fn project_html_response(
                 encode_path_segment(&file.filename)
             );
             let hash = file.sha256_digest;
-            let requires_python = file
-                .requires_python
-                .map(|value| format!(r#" data-requires-python="{}""#, escape_html(&value)))
-                .unwrap_or_default();
+            let requires_python = file.requires_python.map_or_default(|value| {
+                format!(r#" data-requires-python="{}""#, escape_html(&value))
+            });
             let yanked = if file.is_yanked {
                 format!(
                     r#" data-yanked="{}""#,
@@ -380,8 +379,7 @@ fn project_html_response(
             };
             let core_metadata = file
                 .metadata_sha256
-                .map(|digest| format!(r#" data-core-metadata="sha256={digest}""#))
-                .unwrap_or_default();
+                .map_or_default(|digest| format!(r#" data-core-metadata="sha256={digest}""#));
             format!(
                 r#"<a href="{url}#sha256={hash}"{requires_python}{yanked}{core_metadata}>{}</a>"#,
                 escape_html(&file.filename)

@@ -67,7 +67,7 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
         parts.extensions.insert(session.clone());
 
         Ok(Self {
-            user_id: user.id.clone(),
+            user_id: user.id,
             user,
             session,
         })

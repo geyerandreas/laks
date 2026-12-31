@@ -70,7 +70,7 @@ mod tests {
         request
             .headers_mut()
             .insert(ACCEPT, HeaderValue::from_static(LAKS_JSON_MIME));
-        let (mut parts, _) = request.into_parts();
+        let (mut parts, ()) = request.into_parts();
 
         let format = ResponseFormat::from_request_parts(&mut parts, &()).await;
 

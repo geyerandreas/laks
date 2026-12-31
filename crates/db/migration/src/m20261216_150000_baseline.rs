@@ -10,11 +10,6 @@ pub struct Migration;
 
 #[async_trait::async_trait]
 impl MigrationTrait for Migration {
-    // SQLite migrations are not transactional by default.
-    fn use_transaction(&self) -> Option<bool> {
-        Some(true)
-    }
-
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let types = Types(manager.get_database_backend());
         for table in [
@@ -35,13 +30,7 @@ impl MigrationTrait for Migration {
         for index in indexes() {
             manager.create_index(index).await?;
         }
-        // The schema builders cannot express triggers or functions.
-        for statement in triggers(types.0)? {
-            manager
-                .get_connection()
-                .execute_unprepared(statement)
-                .await?;
-        }
+
         Ok(())
     }
 
@@ -512,62 +501,4 @@ fn indexes() -> Vec<IndexCreateStatement> {
             ],
         ),
     ]
-}
-
-fn triggers(backend: DbBackend) -> Result<&'static [&'static str], DbErr> {
-    match backend {
-        DbBackend::Sqlite => Ok(&[
-            "CREATE TRIGGER trg_set_updated_at
-AFTER UPDATE ON packages
-FOR EACH ROW
-WHEN NEW.updated_at IS OLD.updated_at
-BEGIN
-    UPDATE packages SET updated_at = CURRENT_TIMESTAMP
-    WHERE id = NEW.id;
-END",
-            "CREATE TRIGGER trg_release_insert_update_package
-AFTER INSERT ON releases
-BEGIN
-    UPDATE packages
-    SET updated_at = CURRENT_TIMESTAMP
-    WHERE id = NEW.package_id;
-END",
-            "CREATE TRIGGER trg_release_update_update_package
-AFTER UPDATE ON releases
-BEGIN
-    UPDATE packages
-    SET updated_at = CURRENT_TIMESTAMP
-    WHERE id = NEW.package_id;
-END",
-        ]),
-        DbBackend::Postgres => Ok(&[
-            "CREATE FUNCTION set_updated_at() RETURNS trigger AS $$
-BEGIN
-    NEW.updated_at = CURRENT_TIMESTAMP;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql",
-            "CREATE TRIGGER trg_set_updated_at
-BEFORE UPDATE ON packages
-FOR EACH ROW
-EXECUTE FUNCTION set_updated_at()",
-            "CREATE FUNCTION touch_package_on_release() RETURNS trigger AS $$
-BEGIN
-    UPDATE packages SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.package_id;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql",
-            "CREATE TRIGGER trg_release_insert_update_package
-AFTER INSERT ON releases
-FOR EACH ROW
-EXECUTE FUNCTION touch_package_on_release()",
-            "CREATE TRIGGER trg_release_update_update_package
-AFTER UPDATE ON releases
-FOR EACH ROW
-EXECUTE FUNCTION touch_package_on_release()",
-        ]),
-        other => Err(DbErr::Migration(format!(
-            "unsupported database backend: {other:?}"
-        ))),
-    }
 }
