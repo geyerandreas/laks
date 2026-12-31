@@ -17,7 +17,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::auth::AuthUser;
-use crate::routes::error::ProblemDetails;
+use laks_http::ProblemDetails;
 
 /// How long a connection attempt made by `test-connection` may take before
 /// it is treated as a failure rather than left to hang indefinitely.

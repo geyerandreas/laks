@@ -75,7 +75,7 @@ async fn simple_api_upload_management_and_openapi_contracts()
     let token = token_response["token"].as_str().ok_or("token missing")?;
 
     let mut package = Package::sample();
-    package.name = laks_common::NormalizedName::new("Friendly_Bard")?;
+    package.name = laks_domain::NormalizedName::new("Friendly_Bard")?;
     package.description = "# Friendly Bard\n\n## Usage\n\nCall `hello()`.\n".to_owned();
     let wheel = generate_wheel(&package)?;
     let filename = "friendly-bard-0.1.0-py3-none-any.whl";

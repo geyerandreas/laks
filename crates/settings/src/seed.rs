@@ -1,6 +1,7 @@
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::{Compression, write::GzEncoder};
-use laks_common::{NormalizedName, Version};
+use laks_common::Version;
+use laks_domain::NormalizedName;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io::{Cursor, Write};

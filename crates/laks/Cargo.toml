@@ -17,6 +17,7 @@ cookie.workspace = true
 getrandom.workspace = true
 hex.workspace = true
 lettre.workspace = true
+md-5.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -40,10 +41,11 @@ laks-appstate.workspace = true
 laks-auth.workspace = true
 laks-common.workspace = true
 laks-db.workspace = true
+laks-domain.workspace = true
 laks-email.workspace = true
+laks-http.workspace = true
 laks-settings.workspace = true
 laks-storage.workspace = true
-md-5.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

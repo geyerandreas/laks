@@ -1,6 +1,7 @@
 mod auth;
 mod identity_service;
 mod openapi;
+mod package;
 mod registry;
 mod routes;
 mod token_auth;

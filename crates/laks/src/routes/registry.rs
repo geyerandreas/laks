@@ -7,11 +7,13 @@ use axum::{
 };
 use blake2::{Blake2b, digest::consts::U32};
 use laks_appstate::AppState;
-use laks_common::{NormalizedName, Version};
+use laks_common::Version;
 use laks_db::{
     error::ProjectDatabaseError,
     registry::{NewRelease, NewReleaseFile, Package},
 };
+use laks_domain::NormalizedName;
+use laks_http::{ProblemDetails, ProjectName};
 use laks_storage::{
     file::FileStorage,
     pkginfo::{Distribution, Metadata},
@@ -28,7 +30,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     auth::AuthUser,
     registry::{LAKS_JSON_MIME, ResponseFormat, SIMPLE_JSON_MIME},
-    routes::error::{ProblemDetails, RegistryError},
+    routes::error::RegistryError,
     token_auth::PyPiTokenAuth,
 };
 
@@ -294,12 +296,12 @@ struct ProjectDetailsLaksFileJson {
     )
 )]
 async fn get_project(
-    Path(project): Path<String>,
+    Path(project): Path<ProjectName>,
     format: ResponseFormat,
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, RegistryError> {
-    let normalized = NormalizedName::new(&project)
-        .map_err(|_| RegistryError::InvalidProjectName(project.clone()))?;
+    let normalized = NormalizedName::try_from(project.clone())
+        .map_err(|_| RegistryError::InvalidProjectName(project.into_inner()))?;
 
     let package = match state.database.get_package(&normalized).await {
         Ok(package) => package,
