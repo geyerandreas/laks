@@ -1,5 +1,6 @@
 use chrono::Utc;
-use laks_common::{NormalizedName, Version};
+use laks_common::Version;
+use laks_domain::NormalizedName;
 use laks_entity::{daily_file_downloads, packages, prelude::*, release_files, releases};
 use sea_orm::{
     ActiveValue::{NotSet, Set},

@@ -33,7 +33,7 @@ impl From<DbErr> for DatabaseError {
 #[derive(thiserror::Error, Debug)]
 pub enum ProjectDatabaseError {
     #[error("Invalid project name: {0}")]
-    InvalidProjectName(#[from] laks_common::normalized_name::NormalizedNameError),
+    InvalidProjectName(#[from] laks_domain::NormalizedNameError),
     #[error("Project {0} not found")]
     ProjectNotFound(String),
     #[error("No package files found")]

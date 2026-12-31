@@ -47,6 +47,7 @@ sha2 = { version = "0.11.1" }
 tar = { version = "0.4.46" }
 tempfile = { version = "3.27.0" }
 thiserror = { version = "2.0.20" }
+time = { version = "0.3.55", features = ["formatting", "local-offset", "macros", "parsing", "serde"] }
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "signal"] }
 toml = { version = "1.1.5" }
 tower = { version = "0.5.3", features = ["util"] }
@@ -65,8 +66,10 @@ laks-appstate = { path = "./crates/appstate/", version = "0.1.2" }
 laks-auth = { path = "./crates/auth", version = "0.1.2" }
 laks-common = { path = "./crates/common", version = "0.1.2" }
 laks-db = { path = "./crates/db", version = "0.1.2" }
+laks-domain = { path = "./crates/domain", version = "0.1.2" }
 laks-email = { path = "./crates/email", version = "0.1.2" }
 laks-entity = { path = "./crates/db/entity", version = "0.1.2" }
+laks-http = { path = "./crates/http", version = "0.1.2" }
 laks-migration = { path = "./crates/db/migration", version = "0.1.2" }
 laks-settings = { path = "./crates/settings", version = "0.1.2" }
 laks-storage = { path = "./crates/storage/", version = "0.1.2" }

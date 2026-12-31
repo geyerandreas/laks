@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use laks_common::NormalizedName;
+use laks_domain::NormalizedName;
 use std::{path::Path as FilePath, sync::Arc};
 use tower::ServiceExt;
 use tower_cookies::CookieManagerLayer;

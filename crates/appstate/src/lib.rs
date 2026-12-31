@@ -14,7 +14,6 @@ mod limiter;
 
 pub use limiter::VerificationRateLimiter;
 
-#[derive(Clone)]
 pub struct AppState {
     pub database: Arc<dyn DatabaseProvider>,
     pub storage: FileStorage,

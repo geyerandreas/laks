@@ -6,8 +6,8 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use laks_appstate::AppState;
-use laks_common::NormalizedName;
 use laks_db::tokens::ApiToken;
+use laks_domain::NormalizedName;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;

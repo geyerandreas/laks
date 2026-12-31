@@ -23,6 +23,7 @@ url.workspace = true
 zip.workspace = true
 
 laks-common.workspace = true
+laks-domain.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

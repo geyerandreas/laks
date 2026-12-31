@@ -1,7 +1,8 @@
 //! The storage operations the application depends on.
 
 use chrono::{DateTime, Utc};
-use laks_common::{NormalizedName, Version, email_address::EmailAddress, user_name::UserName};
+use laks_common::{Version, email_address::EmailAddress, user_name::UserName};
+use laks_domain::NormalizedName;
 use laks_email::outbox::{EmailOutboxStore, PayloadCipher};
 use uuid::Uuid;
 

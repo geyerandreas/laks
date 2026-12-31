@@ -1,4 +1,5 @@
-use laks_common::{NormalizedName, Version};
+use laks_common::Version;
+use laks_domain::NormalizedName;
 use sea_orm::FromQueryResult;
 use serde::Serialize;
 

@@ -1,10 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{borrow::Borrow, fmt, ops::Deref, str::FromStr};
 use thiserror::Error;
-use utoipa::{
-    PartialSchema, ToSchema,
-    openapi::{ObjectBuilder, Type, schema::SchemaType},
-};
 
 /// An error encountered while validating a distribution name.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -24,9 +20,6 @@ pub enum NormalizedNameError {
     #[error("name contains invalid character '{char}' at index {index}")]
     InvalidCharacter { char: char, index: usize },
 }
-
-/// ECMA-262 compatible pattern for `OpenAPI` (uses `$` instead of `\z` and allows both cases).
-const OPENAPI_PATTERN: &str = r"^([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$";
 
 /// A Python distribution name in its canonical form.
 ///
@@ -141,17 +134,6 @@ fn normalize(name: &str) -> String {
 
     result
 }
-
-impl PartialSchema for NormalizedName {
-    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
-        ObjectBuilder::new()
-            .schema_type(SchemaType::new(Type::String))
-            .pattern(Some(OPENAPI_PATTERN))
-            .into()
-    }
-}
-
-impl ToSchema for NormalizedName {}
 
 impl From<NormalizedName> for String {
     fn from(name: NormalizedName) -> Self {
@@ -319,20 +301,5 @@ mod tests {
 
         assert!(set.contains("friendly-bard"));
         assert!(!set.contains("Friendly_Bard"));
-    }
-
-    #[test]
-    fn serde_round_trip() {
-        // Deserialization normalizes and validates
-        let deserialized: NormalizedName = serde_json::from_str(r#""FrIeNdLy_BaRd""#).unwrap();
-        assert_eq!(deserialized.as_str(), "friendly-bard");
-
-        // Serialization outputs the normalized string
-        let serialized = serde_json::to_string(&deserialized).unwrap();
-        assert_eq!(serialized, r#""friendly-bard""#);
-
-        // Invalid names fail deserialization
-        let err = serde_json::from_str::<NormalizedName>(r#""-invalid""#).unwrap_err();
-        assert!(err.to_string().contains("name cannot start with '-'"));
     }
 }

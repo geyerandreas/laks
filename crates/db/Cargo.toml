@@ -24,6 +24,7 @@ uuid.workspace = true
 
 laks-auth.workspace = true
 laks-common.workspace = true
+laks-domain.workspace = true
 laks-email.workspace = true
 laks-entity.workspace = true
 laks-migration.workspace = true
