@@ -24,9 +24,9 @@ impl From<api_tokens::Model> for ApiToken {
             token_hash: model.token_hash,
             scopes: model.scopes.0,
             allowed_packages: model.allowed_packages.map(|packages| packages.0),
-            expires_at: model.expires_at,
-            last_used_at: model.last_used_at,
-            created_at: model.created_at,
+            expires_at: model.expires_at.map(Into::into),
+            last_used_at: model.last_used_at.map(Into::into),
+            created_at: model.created_at.into(),
         }
     }
 }
@@ -42,7 +42,7 @@ impl TokenStore for Database {
             token_hash: Set(request.token_hash.to_owned()),
             scopes: Set(api_tokens::StringList(request.scopes)),
             allowed_packages: Set(request.allowed_packages.map(api_tokens::StringList)),
-            expires_at: Set(request.expires_at),
+            expires_at: Set(request.expires_at.map(Into::into)),
             ..Default::default()
         }
         .insert(&self.db)

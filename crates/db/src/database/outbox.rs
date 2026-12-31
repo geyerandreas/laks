@@ -30,11 +30,11 @@ pub(super) fn pending_entry(
         idempotency_key: Set(idempotency_key.to_owned()),
         status: Set(PENDING.to_owned()),
         attempt_count: Set(0),
-        next_attempt_at: Set(now),
+        next_attempt_at: Set(now.into()),
         processed_at: Set(None),
         last_error: Set(None),
         locked_until: Set(None),
-        created_at: Set(now),
+        created_at: Set(now.into()),
     }
 }
 
@@ -44,11 +44,11 @@ fn entry(model: email_outbox::Model) -> EmailOutboxEntry {
         payload: model.payload,
         status: model.status,
         attempt_count: model.attempt_count.into(),
-        next_attempt_at: model.next_attempt_at,
-        processed_at: model.processed_at,
+        next_attempt_at: model.next_attempt_at.into(),
+        processed_at: model.processed_at.map(Into::into),
         last_error: model.last_error,
-        locked_until: model.locked_until,
-        created_at: model.created_at,
+        locked_until: model.locked_until.map(Into::into),
+        created_at: model.created_at.into(),
     }
 }
 

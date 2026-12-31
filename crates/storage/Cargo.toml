@@ -16,7 +16,6 @@ object_store.workspace = true
 rfc2047-decoder.workspace = true
 serde.workspace = true
 tar.workspace = true
-tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 zip.workspace = true
@@ -25,6 +24,7 @@ laks-common.workspace = true
 
 [dev-dependencies]
 serde_json = { version = "1.0.154" }
+tempfile.workspace = true
 
 [lints]
 workspace = true

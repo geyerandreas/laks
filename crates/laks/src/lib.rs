@@ -169,14 +169,13 @@ async fn run_server_inner(
 
     let app = routes::create_router(state);
 
-    let listener = match listener {
-        Some(listener) => listener,
-        None => {
-            let address = SocketAddr::from(settings.settings.local);
-            tokio::net::TcpListener::bind(address)
-                .await
-                .unwrap_or_else(|_| panic!("Failed to bind to address: {address}"))
-        }
+    let listener = if let Some(listener) = listener {
+        listener
+    } else {
+        let address = SocketAddr::from(settings.settings.local);
+        tokio::net::TcpListener::bind(address)
+            .await
+            .unwrap_or_else(|_| panic!("Failed to bind to address: {address}"))
     };
     let address = listener
         .local_addr()

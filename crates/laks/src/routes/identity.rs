@@ -383,10 +383,7 @@ async fn send_verification_email(
     state: &AppState,
     user: &laks_db::users::User,
 ) -> Result<(), laks_db::error::DatabaseError> {
-    let expires_minutes = match i64::try_from(state.email_verification.expires_minutes) {
-        Ok(minutes) => minutes,
-        Err(_) => 1440,
-    };
+    let expires_minutes = i64::try_from(state.email_verification.expires_minutes).unwrap_or(1440);
     let expires_at = Utc::now() + Duration::minutes(expires_minutes);
     if let Some(cipher) = &state.email_outbox_cipher {
         state
@@ -645,14 +642,12 @@ async fn resend_verification(
     State(state): State<Arc<AppState>>,
     Json(request): Json<EmailRequest>,
 ) -> (StatusCode, Json<GenericMessage>) {
-    if state.resend_limiter.allow(&request.email) {
-        if let Ok(Some(user)) = state.database.get_user_by_email(&request.email).await {
-            if !user.email_verified {
-                if let Err(error) = send_verification_email(&state, &user).await {
-                    tracing::error!(%error, "Failed to create resend verification email");
-                }
-            }
-        }
+    if state.resend_limiter.allow(&request.email)
+        && let Ok(Some(user)) = state.database.get_user_by_email(&request.email).await
+        && !user.email_verified
+        && let Err(error) = send_verification_email(&state, &user).await
+    {
+        tracing::error!(%error, "Failed to create resend verification email");
     }
 
     (
