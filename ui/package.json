@@ -42,7 +42,7 @@
         "oxfmt": "^0.84.0",
         "swagger-typescript-api": "^13.15.0",
         "typescript": "~6.0.3",
-        "vite": "^8.4.5",
+        "vite": "^8.4.6",
         "vite-plugin-vue-devtools": "^8.2.1",
         "vitest": "^5.1.2",
         "vue-eslint-parser": "^10.5.1",
