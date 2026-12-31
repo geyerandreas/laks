@@ -46,7 +46,7 @@ jobs:
         run: bun run format:check
 
       - name: Markdown lint
-        uses: rvben/rumdl@v0.4.2
+        uses: rvben/rumdl@v0.4.4
         with:
           config: .rumdl.toml
           report-type: annotations
