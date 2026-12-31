@@ -10,7 +10,7 @@ workflows:
     '.github/workflows/dependency-scan.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.7'
-        - 'owasp/cve-lite-cli@v1.49.0'
+        - 'owasp/cve-lite-cli@v1.50.0'
     '.github/workflows/docs-ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'oven-sh/setup-bun@v2.2.0'
@@ -120,9 +120,9 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
-    'owasp/cve-lite-cli@v1.49.0':
-        ref: 'v1.49.0'
-        commit: 'sha1-d9bbc281a25c35ba37503faae19304f21656475f'
+    'owasp/cve-lite-cli@v1.50.0':
+        ref: 'v1.50.0'
+        commit: 'sha1-8081f6f9e2c11e8723e5838ed7b9feb177c78321'
         owner_id: 155815
         repo_id: 1194046227
         uses:
