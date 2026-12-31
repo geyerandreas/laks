@@ -1,7 +1,8 @@
 mod support;
 
-use laks_migration::{Migrator, MigratorTrait};
+use laks_migration::Migrator;
 use sea_orm::{ConnectionTrait, Statement};
+use sea_orm_migration::MigratorTrait;
 use support::TestDb;
 
 /// The recorded history must match the registered migrations, and migrating
