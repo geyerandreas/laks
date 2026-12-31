@@ -30,8 +30,8 @@ impl TryFrom<users::Model> for User {
             })?,
             name: UserName::from_unchecked(model.name),
             email_verified: model.email_verified,
-            created_at: model.created_at,
-            updated_at: model.updated_at,
+            created_at: model.created_at.into(),
+            updated_at: model.updated_at.into(),
             is_admin: model.is_admin,
         })
     }
@@ -43,11 +43,11 @@ impl From<sessions::Model> for Session {
             id: model.id,
             user_id: model.user_id,
             token: model.token,
-            expires_at: model.expires_at,
+            expires_at: model.expires_at.into(),
             ip_address: model.ip_address,
             user_agent: model.user_agent,
-            created_at: model.created_at,
-            updated_at: model.updated_at,
+            created_at: model.created_at.into(),
+            updated_at: model.updated_at.into(),
         }
     }
 }
@@ -89,8 +89,8 @@ impl UserStore for Database {
             name: Set(user.name.to_string()),
             email: Set(user.email.to_string()),
             email_verified: Set(false),
-            created_at: Set(now),
-            updated_at: Set(now),
+            created_at: Set(now.into()),
+            updated_at: Set(now.into()),
             is_admin: Set(user.is_admin),
         }
         .insert(&transaction)
@@ -101,8 +101,8 @@ impl UserStore for Database {
             account_id: Set(user_id.to_string()),
             provider_id: Set(CREDENTIAL_PROVIDER.to_owned()),
             password: Set(Some(password_hash)),
-            created_at: Set(now),
-            updated_at: Set(now),
+            created_at: Set(now.into()),
+            updated_at: Set(now.into()),
             ..Default::default()
         }
         .insert(&transaction)
@@ -272,7 +272,7 @@ impl UserStore for Database {
             id: Set(Uuid::now_v7()),
             user_id: Set(*user_id),
             token: Set(token.to_owned()),
-            expires_at: Set(expires_at),
+            expires_at: Set(expires_at.into()),
             ip_address: Set(ip_address.map(str::to_owned)),
             user_agent: Set(user_agent.map(str::to_owned)),
             ..Default::default()

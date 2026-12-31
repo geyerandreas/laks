@@ -27,9 +27,9 @@ impl TryFrom<email_verification_tokens::Model> for EmailVerificationToken {
                 DatabaseError::Backend(format!("invalid stored email: {error}"))
             })?,
             token_hash: model.token_hash,
-            expires_at: model.expires_at,
-            used_at: model.used_at,
-            created_at: model.created_at,
+            expires_at: model.expires_at.into(),
+            used_at: model.used_at.map(Into::into),
+            created_at: model.created_at.into(),
         })
     }
 }
@@ -71,9 +71,9 @@ async fn replace_token<C: ConnectionTrait>(
         user_id: Set(user_id),
         email: Set(email.to_string()),
         token_hash: Set(hash_token(raw_token)),
-        expires_at: Set(expires_at),
+        expires_at: Set(expires_at.into()),
         used_at: Set(None),
-        created_at: Set(now),
+        created_at: Set(now.into()),
     }
     .insert(db)
     .await?

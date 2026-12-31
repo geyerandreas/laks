@@ -83,14 +83,14 @@ impl EmailWorker {
                 }
                 Ok(None) => {
                     tokio::select! {
-                        _ = tokio::time::sleep(self.poll_interval) => {}
+                        () = tokio::time::sleep(self.poll_interval) => {}
                         _ = shutdown.changed() => {}
                     }
                 }
                 Err(error) => {
                     error!(%error, "Failed to claim email outbox entry");
                     tokio::select! {
-                        _ = tokio::time::sleep(self.poll_interval) => {}
+                        () = tokio::time::sleep(self.poll_interval) => {}
                         _ = shutdown.changed() => {}
                     }
                 }

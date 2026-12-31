@@ -31,6 +31,12 @@ pub enum UserNameError {
 pub struct UserName(BoundedString<MIN_NAME_LEN, MAX_NAME_LEN>);
 
 impl UserName {
+    /// Creates a user name after validating its length and contents.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the value is too short or long, contains a colon,
+    /// or contains control characters.
     pub fn new(value: impl Into<String>) -> Result<Self, UserNameError> {
         let bounded = BoundedString::<MIN_NAME_LEN, MAX_NAME_LEN>::new(value.into().trim())?;
         if bounded.contains(':') {
@@ -44,6 +50,7 @@ impl UserName {
         Ok(Self(bounded))
     }
 
+    #[must_use]
     pub fn into_inner(self) -> String {
         self.0.into_inner()
     }
@@ -89,7 +96,7 @@ impl<'de> Deserialize<'de> for UserName {
         D: serde::Deserializer<'de>,
     {
         let s = String::deserialize(deserializer)?;
-        UserName::new(s).map_err(serde::de::Error::custom)
+        Self::new(s).map_err(serde::de::Error::custom)
     }
 }
 

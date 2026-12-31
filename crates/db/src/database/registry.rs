@@ -188,7 +188,7 @@ impl RegistryStore for Database {
                 releases::Column::AuthorEmail,
                 releases::Column::License,
             ])
-            .join(JoinType::InnerJoin, release_files::Relation::Release.def())
+            .join(JoinType::InnerJoin, release_files::Relation::Releases.def())
             .filter(releases::Column::PackageId.eq(package_id))
             .order_by_desc(release_files::Column::UploadedAt)
             .order_by_asc(release_files::Column::FileName)

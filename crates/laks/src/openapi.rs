@@ -14,7 +14,7 @@ use utoipa::{
 )]
 pub struct ApiDoc;
 
-pub(crate) struct SecurityAddon;
+pub struct SecurityAddon;
 
 impl Modify for SecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {

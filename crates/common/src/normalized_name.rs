@@ -25,7 +25,7 @@ pub enum NormalizedNameError {
     InvalidCharacter { char: char, index: usize },
 }
 
-/// ECMA-262 compatible pattern for OpenAPI (uses `$` instead of `\z` and allows both cases).
+/// ECMA-262 compatible pattern for `OpenAPI` (uses `$` instead of `\z` and allows both cases).
 const OPENAPI_PATTERN: &str = r"^([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$";
 
 /// A Python distribution name in its canonical form.
@@ -53,11 +53,13 @@ impl NormalizedName {
     }
 
     /// Returns the canonical name as a string slice.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
     /// Consumes the value and returns its canonical name.
+    #[must_use]
     pub fn into_inner(self) -> String {
         self.0
     }
@@ -109,7 +111,7 @@ fn validate(name: &str) -> Result<(), NormalizedNameError> {
             if !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '.' {
                 return Err(NormalizedNameError::InvalidCharacter {
                     char: c,
-                    index: i + 1,
+                    index: i.saturating_add(1),
                 });
             }
         }
@@ -131,7 +133,7 @@ fn normalize(name: &str) -> String {
                 }
             }
             _ => {
-                result.push((b as char).to_ascii_lowercase());
+                result.push(char::from(b).to_ascii_lowercase());
                 previous_was_separator = false;
             }
         }

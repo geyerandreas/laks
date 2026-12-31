@@ -1,4 +1,4 @@
-//! OpenAPI contract tests complementary to `registry_api.rs`'s existing
+//! `OpenAPI` contract tests complementary to `registry_api.rs`'s existing
 //! path/tag assertions. `crates/laks/src/lib.rs` keeps `mod openapi` private,
 //! so (as with every other integration test in this crate) this goes
 //! through a real, booted HTTP server rather than calling `ApiDoc::openapi`
@@ -73,7 +73,7 @@ async fn fetch_openapi_json(client: &reqwest::Client) -> serde_json::Value {
 
 /// The served `/api/openapi.json` document must deserialize into utoipa's
 /// own `OpenApi` model, i.e. it is not just syntactically valid JSON but
-/// structurally a valid OpenAPI document as utoipa itself understands it.
+/// structurally a valid `OpenAPI` document as utoipa itself understands it.
 ///
 /// KNOWN BUG (found by this test, not fixed here per tests-first scope):
 /// this currently fails with `data did not match any variant of untagged
@@ -146,12 +146,12 @@ async fn openapi_document_exposes_the_expected_operation_tags()
 }
 
 /// KNOWN BUG (found by this test, not fixed here per tests-first scope):
-/// the OpenAPI document (`crates/laks/src/openapi.rs`) documents the
+/// the `OpenAPI` document (`crates/laks/src/openapi.rs`) documents the
 /// `session_cookie` security scheme as using a cookie named `session_id`,
 /// but the server actually issues and reads its auth cookie under the name
 /// `auth_token` (`AUTH_COOKIE_NAME` in `crates/laks/src/routes/identity.rs`,
 /// and the real `Set-Cookie` header asserted below). Any client generated
-/// from this OpenAPI document would look for the wrong cookie name. This
+/// from this `OpenAPI` document would look for the wrong cookie name. This
 /// test is intentionally left failing to document the drift; fixing it is a
 /// production change (either rename the documented cookie, or rename
 /// `AUTH_COOKIE_NAME`) out of scope for this test suite.

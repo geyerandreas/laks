@@ -6,14 +6,11 @@ default-members = ["crates/laks"]
 [workspace.package]
 version = "0.1.2"
 edition = "2024"
-rust-version = "1.100"
 description = "We don't have a map, but we have momentum. Let's see where this road goes."
 documentation = "https://geyerandreas.github.io/laks/"
 readme = "README.md"
-homepage = "https://geyerandreas.github.io/laks/"
 repository = "https://github.com/geyerandreas/laks"
 license = "MIT"
-keywords = ["python", "registry", "self-hosted"]
 
 [workspace.dependencies]
 aes-gcm = { version = "0.11.1" }

@@ -13,7 +13,7 @@ use std::{
 
 use laks_settings::settings::Settings;
 
-fn laks_binary() -> &'static str {
+const fn laks_binary() -> &'static str {
     env!("CARGO_BIN_EXE_laks")
 }
 
