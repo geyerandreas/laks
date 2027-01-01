@@ -18,6 +18,7 @@ pub struct AppState {
     pub database: Arc<dyn DatabaseProvider>,
     pub storage: FileStorage,
     pub oauth2: OAuth2,
+    pub proxy: bool,
     pub email_verification: EmailVerificationSettings,
     pub resend_limiter: VerificationRateLimiter,
     pub email_outbox_cipher: Option<PayloadCipher>,

@@ -1,5 +1,6 @@
 use std::{fs, io, path::Path};
 
+use crate::proxy::Proxy;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -26,6 +27,7 @@ pub struct Settings {
     #[serde(default)]
     pub email_verification: EmailVerificationSettings,
     pub setup: Setup,
+    pub proxy: Option<Toggle<Proxy>>,
 }
 
 #[cfg(test)]
@@ -75,6 +77,7 @@ api_key = "resend-test-key"
             mail: _,
             email_verification,
             setup,
+            proxy,
         } = Settings::default();
         defaults.insert("database".to_owned(), toml::Value::try_from(database)?);
         defaults.insert("registry".to_owned(), toml::Value::try_from(registry)?);
@@ -86,6 +89,7 @@ api_key = "resend-test-key"
             toml::Value::try_from(email_verification)?,
         );
         defaults.insert("setup".to_owned(), toml::Value::try_from(setup)?);
+        defaults.insert("proxy".to_owned(), toml::Value::try_from(proxy)?);
         let toml_text = toml::to_string_pretty(&defaults)?;
 
         let mut file = NamedTempFile::new()?;
@@ -140,6 +144,7 @@ impl Default for Settings {
             mail: None,
             email_verification: EmailVerificationSettings::default(),
             setup: Setup::default(),
+            proxy: None,
         }
     }
 }

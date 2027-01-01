@@ -301,11 +301,14 @@ async fn get_project(
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, RegistryError> {
     let normalized = NormalizedName::try_from(project.clone())
-        .map_err(|_| RegistryError::InvalidProjectName(project.into_inner()))?;
+        .map_err(|_| RegistryError::InvalidProjectName(project.clone().into_inner()))?;
 
     let package = match state.database.get_package(&normalized).await {
         Ok(package) => package,
         Err(ProjectDatabaseError::ProjectNotFound(_)) => {
+            if !state.proxy {
+                return Err(RegistryError::ProjectNotFound(project.into_inner()));
+            }
             // Fall through to PyPI's package index rather than its browser project page.
             let (accept, fallback_content_type) = match format {
                 ResponseFormat::Html => ("text/html", "text/html; charset=utf-8"),
