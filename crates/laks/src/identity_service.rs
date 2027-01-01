@@ -29,7 +29,7 @@ pub async fn change_password(
     }
 
     let credentials = database
-        .get_auth_credentials_by_id(user_id)
+        .get_auth_credentials(user_id)
         .await?
         .ok_or(ChangePasswordError::InvalidCredentials)?;
 

@@ -172,12 +172,12 @@ impl UserStore for Database {
         email: &EmailAddress,
     ) -> Result<Option<AuthCredentials>> {
         match self.get_user_by_email(email).await? {
-            Some(user) => self.get_auth_credentials_by_id(&user.id).await,
+            Some(user) => self.get_auth_credentials(&user.id).await,
             None => Ok(None),
         }
     }
 
-    async fn get_auth_credentials_by_id(&self, id: &Uuid) -> Result<Option<AuthCredentials>> {
+    async fn get_auth_credentials(&self, id: &Uuid) -> Result<Option<AuthCredentials>> {
         let account = Accounts::find()
             .filter(accounts::Column::UserId.eq(*id))
             .filter(accounts::Column::ProviderId.eq(CREDENTIAL_PROVIDER))

@@ -75,7 +75,7 @@ async fn run_full_contract(database: &Database) -> Result<(), Box<dyn std::error
     );
 
     let credentials = database
-        .get_auth_credentials_by_id(&created.id)
+        .get_auth_credentials(&created.id)
         .await?
         .ok_or("expected credential account for the new user")?;
     assert_ne!(credentials.password_hash, "initial-password");

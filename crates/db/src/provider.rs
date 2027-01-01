@@ -44,7 +44,7 @@ pub trait UserStore: Send + Sync {
     ) -> Result<Option<AuthCredentials>>;
 
     /// Fetch local password credentials for a user.
-    async fn get_auth_credentials_by_id(&self, id: &Uuid) -> Result<Option<AuthCredentials>>;
+    async fn get_auth_credentials(&self, id: &Uuid) -> Result<Option<AuthCredentials>>;
 
     /// Find or create a GitHub-backed user without linking by email.
     async fn get_or_create_oauth_user(
