@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use laks_common::{Version, email_address::EmailAddress, user_name::UserName};
 use laks_domain::NormalizedName;
 use laks_email::outbox::{EmailOutboxStore, PayloadCipher};
+use url::Url;
 use uuid::Uuid;
 
 use crate::{
@@ -114,7 +115,7 @@ pub trait EmailVerificationStore: Send + Sync {
         user_id: Uuid,
         email: &EmailAddress,
         expires_at: DateTime<Utc>,
-        frontend_base_url: &str,
+        frontend_base_url: &Url,
         cipher: &PayloadCipher,
     ) -> Result<(String, EmailVerificationToken)>;
 
