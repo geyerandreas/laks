@@ -145,7 +145,7 @@ async fn run_full_contract(database: &Database) -> Result<(), Box<dyn std::error
             created.id,
             &new_email,
             Utc::now() + Duration::hours(24),
-            "https://app.example.com",
+            &url::Url::parse("https://app.example.com").unwrap(),
             &PayloadCipher::generate(),
         )
         .await?;
@@ -302,7 +302,7 @@ async fn seed_user_with_dependents(
             user.id,
             &email,
             Utc::now() + Duration::hours(1),
-            "https://app.example.com",
+            &url::Url::parse("https://app.example.com").unwrap(),
             &PayloadCipher::generate(),
         )
         .await?;

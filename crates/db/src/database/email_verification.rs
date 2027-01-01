@@ -7,6 +7,7 @@ use sea_orm::{
     QueryFilter, TransactionTrait, sea_query::Expr,
 };
 use std::str::FromStr;
+use url::Url;
 use uuid::Uuid;
 
 use super::{Database, outbox::pending_entry};
@@ -109,18 +110,14 @@ impl EmailVerificationStore for Database {
         user_id: Uuid,
         email: &EmailAddress,
         expires_at: DateTime<Utc>,
-        frontend_base_url: &str,
+        frontend_base_url: &Url,
         cipher: &PayloadCipher,
     ) -> Result<(String, EmailVerificationToken)> {
         let raw_token = new_raw_token()?;
         let id = Uuid::now_v7();
         let now = Utc::now();
 
-        let mut verification_url = url::Url::parse(&format!(
-            "{}/verify-email",
-            frontend_base_url.trim_end_matches('/')
-        ))
-        .map_err(|error| {
+        let mut verification_url = frontend_base_url.join("/verify-email").map_err(|error| {
             DatabaseError::Backend(format!("invalid frontend verification URL: {error}"))
         })?;
         verification_url

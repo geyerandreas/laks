@@ -118,7 +118,7 @@ async fn verification_and_outbox_are_stored_in_one_commit() -> Result<(), Box<dy
             user_id,
             &email(),
             Utc::now() + chrono::Duration::hours(24),
-            "https://app.example.com",
+            &url::Url::parse("https://app.example.com").unwrap(),
             &PayloadCipher::generate(),
         )
         .await?;

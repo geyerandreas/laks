@@ -456,14 +456,15 @@ pub enum MailConfigError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmailVerificationSettings {
     pub expires_minutes: u64,
-    pub frontend_base_url: String,
+    pub frontend_base_url: url::Url,
 }
 
 impl Default for EmailVerificationSettings {
     fn default() -> Self {
         Self {
             expires_minutes: 1440,
-            frontend_base_url: "http://localhost:3000".to_owned(),
+            frontend_base_url: url::Url::parse("http://localhost:3000")
+                .expect("localhost to be a valid URL"),
         }
     }
 }
@@ -472,7 +473,6 @@ impl EmailVerificationSettings {
     #[must_use]
     pub fn is_valid(&self) -> bool {
         (15..=1440).contains(&self.expires_minutes)
-            && url::Url::parse(&self.frontend_base_url).is_ok()
     }
 }
 
