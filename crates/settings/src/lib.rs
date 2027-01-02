@@ -3,6 +3,7 @@ mod local;
 pub mod log;
 pub mod mail;
 pub mod oauth2;
+mod proxy;
 mod registry;
 
 #[cfg(debug_assertions)]

@@ -154,6 +154,7 @@ async fn run_server_inner(
         resend_limiter: laks_appstate::VerificationRateLimiter::default(),
         email_outbox_cipher: email_outbox_cipher.clone(),
         database_settings,
+        proxy: settings.settings.proxy.is_some_and(|p| p.is_enabled()),
     });
 
     let (email_shutdown_tx, email_shutdown_rx) = tokio::sync::watch::channel(false);

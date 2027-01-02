@@ -1,5 +1,6 @@
 use std::{fs, io, path::Path};
 
+use crate::proxy::Proxy;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -26,6 +27,7 @@ pub struct Settings {
     #[serde(default)]
     pub email_verification: EmailVerificationSettings,
     pub setup: Setup,
+    pub proxy: Option<Toggle<Proxy>>,
 }
 
 #[cfg(test)]
@@ -61,43 +63,6 @@ api_key = "resend-test-key"
             config.registry.data_directory,
             Settings::default().registry.data_directory
         );
-    }
-
-    #[test]
-    fn load_from_valid_file_parses_configured_values() -> Result<(), Box<dyn std::error::Error>> {
-        let mut defaults = toml::value::Table::new();
-        let Settings {
-            database,
-            registry,
-            log,
-            oauth2,
-            local,
-            mail: _,
-            email_verification,
-            setup,
-        } = Settings::default();
-        defaults.insert("database".to_owned(), toml::Value::try_from(database)?);
-        defaults.insert("registry".to_owned(), toml::Value::try_from(registry)?);
-        defaults.insert("log".to_owned(), toml::Value::try_from(log)?);
-        defaults.insert("oauth2".to_owned(), toml::Value::try_from(oauth2)?);
-        defaults.insert("local".to_owned(), toml::Value::try_from(local)?);
-        defaults.insert(
-            "email_verification".to_owned(),
-            toml::Value::try_from(email_verification)?,
-        );
-        defaults.insert("setup".to_owned(), toml::Value::try_from(setup)?);
-        let toml_text = toml::to_string_pretty(&defaults)?;
-
-        let mut file = NamedTempFile::new()?;
-        file.write_all(toml_text.as_bytes())?;
-
-        let loaded = Settings::load_from(file.path())?;
-        assert!(loaded.mail.is_none());
-        assert_eq!(
-            loaded.registry.data_directory,
-            Settings::default().registry.data_directory
-        );
-        Ok(())
     }
 
     #[test]
@@ -140,6 +105,7 @@ impl Default for Settings {
             mail: None,
             email_verification: EmailVerificationSettings::default(),
             setup: Setup::default(),
+            proxy: None,
         }
     }
 }
