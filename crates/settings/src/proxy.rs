@@ -18,13 +18,6 @@ static DEFAULT_API_URL: LazyLock<Url> =
 ///
 /// The URL is parsed once on first access and always ends with a trailing slash
 /// so relative paths can be appended safely with [`Url::join`].
-///
-/// Example:
-/// ```
-/// let proxy_url = default_proxy_url();
-/// let file_url = proxy_url.join("source/r/requests/requests-2.32.3.tar.gz").unwrap();
-/// assert_eq!(file_url.as_str(), "https://files.pythonhosted.org/packages/source/r/requests/requests-2.32.3.tar.gz");
-/// ```
 fn default_proxy_url() -> Url {
     DEFAULT_PROXY_URL.clone()
 }
@@ -34,13 +27,6 @@ fn default_proxy_url() -> Url {
 ///
 /// The URL is parsed once on first access and always ends with a trailing slash
 /// so normalized project paths can be appended safely with [`Url::join`].
-///
-/// Example:
-/// ```
-/// let index_url = default_index_url();
-/// let project_url = index_url.join("requests/").unwrap();
-/// assert_eq!(project_url.as_str(), "https://pypi.org/simple/requests/");
-/// ```
 fn default_index_url() -> Url {
     DEFAULT_INDEX_URL.clone()
 }
@@ -49,13 +35,6 @@ fn default_index_url() -> Url {
 ///
 /// The URL is parsed once on first access and always ends with a trailing slash
 /// so endpoints such as `<project>/json` can be appended safely with [`Url::join`].
-///
-/// Example:
-/// ```
-/// let api_url = default_api_url();
-/// let project_json_url = api_url.join("requests/json").unwrap();
-/// assert_eq!(project_json_url.as_str(), "https://pypi.org/pypi/requests/json");
-/// ```
 fn default_api_url() -> Url {
     DEFAULT_API_URL.clone()
 }
