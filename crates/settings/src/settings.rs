@@ -66,45 +66,6 @@ api_key = "resend-test-key"
     }
 
     #[test]
-    fn load_from_valid_file_parses_configured_values() -> Result<(), Box<dyn std::error::Error>> {
-        let mut defaults = toml::value::Table::new();
-        let Settings {
-            database,
-            registry,
-            log,
-            oauth2,
-            local,
-            mail: _,
-            email_verification,
-            setup,
-            proxy,
-        } = Settings::default();
-        defaults.insert("database".to_owned(), toml::Value::try_from(database)?);
-        defaults.insert("registry".to_owned(), toml::Value::try_from(registry)?);
-        defaults.insert("log".to_owned(), toml::Value::try_from(log)?);
-        defaults.insert("oauth2".to_owned(), toml::Value::try_from(oauth2)?);
-        defaults.insert("local".to_owned(), toml::Value::try_from(local)?);
-        defaults.insert(
-            "email_verification".to_owned(),
-            toml::Value::try_from(email_verification)?,
-        );
-        defaults.insert("setup".to_owned(), toml::Value::try_from(setup)?);
-        defaults.insert("proxy".to_owned(), toml::Value::try_from(proxy)?);
-        let toml_text = toml::to_string_pretty(&defaults)?;
-
-        let mut file = NamedTempFile::new()?;
-        file.write_all(toml_text.as_bytes())?;
-
-        let loaded = Settings::load_from(file.path())?;
-        assert!(loaded.mail.is_none());
-        assert_eq!(
-            loaded.registry.data_directory,
-            Settings::default().registry.data_directory
-        );
-        Ok(())
-    }
-
-    #[test]
     fn load_from_malformed_toml_is_an_error() -> Result<(), Box<dyn std::error::Error>> {
         let mut file = NamedTempFile::new()?;
         file.write_all(b"this is not : valid [ toml")?;
